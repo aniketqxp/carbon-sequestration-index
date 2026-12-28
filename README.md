@@ -8,7 +8,6 @@
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
   [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/downloads/)
   [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://streamlit.io/)
-  [![Build](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/aniketqxp/carbon-sequestration-index)
 
   *Bridging the gap between raw satellite imagery and actionable climate data.*
 </div>
