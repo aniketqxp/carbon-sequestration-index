@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 import matplotlib.pyplot as plt
 
-from src.vegetation.ndvi import calculate_ndvi_from_rgb
+from src.vegetation.ndvi import calculate_ndvi_from_rgb, normalise_masked_ndvi
 from src.vegetation.detection import get_red_contour_mask
 from src.carbon.estimation import estimate_carbon, calculate_csi, format_results
 
@@ -168,17 +168,7 @@ def process_image(
     # 4. NDVI (masked & normalised)
     # ------------------------------------------------------------------
     ndvi        = calculate_ndvi_from_rgb(image)
-    masked_ndvi = ndvi * red_contour_mask
-
-    masked_values = masked_ndvi[red_contour_mask > 0]
-    if len(masked_values) > 0:
-        min_val, max_val = masked_values.min(), masked_values.max()
-        if max_val > min_val:
-            masked_ndvi = np.where(
-                red_contour_mask > 0,
-                (masked_ndvi - min_val) / (max_val - min_val),
-                0,
-            )
+    masked_ndvi = normalise_masked_ndvi(ndvi, red_contour_mask)
 
     # ------------------------------------------------------------------
     # 5. Segmentation TIF → colourised array
@@ -220,7 +210,10 @@ def process_image(
 
     vegetated_area_m2 = np.sum(red_contour_mask > 0) * pixel_area
     csi               = calculate_csi(total_carbon, vegetated_area_m2)
-    results           = format_results(total_carbon, vegetated_area_m2, csi)
+    region_area_ha    = height * width * pixel_area / 10_000
+    results           = format_results(
+        total_carbon, vegetated_area_m2, csi, reference_area_ha=region_area_ha
+    )
 
     # ------------------------------------------------------------------
     # 8. Visualisation arrays

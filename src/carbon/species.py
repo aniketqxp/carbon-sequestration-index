@@ -105,8 +105,8 @@ def get_species_data_table() -> pd.DataFrame:
     Return species parameters as a tidy DataFrame suitable for display.
 
     Returns:
-        DataFrame with columns: Species, Type, NDVI Range, Biomass (kg/m²),
-        Seq Rate (kgC/m²/yr), Height (m), Coverage (%).
+        DataFrame with columns: Species, Type, NDVI Range, Biomass (kgC/m²),
+        Seq Rate (fraction of biomass/yr), Height (m), Coverage (%).
     """
     species_data = create_species_data()
     rows = []
@@ -116,8 +116,8 @@ def get_species_data_table() -> pd.DataFrame:
                 "Species": species,
                 "Type": data["type"],
                 "NDVI Range": f"{data['ndvi_range'][0]:.1f}–{data['ndvi_range'][1]:.1f}",
-                "Biomass (kg/m²)": data["biomass"],
-                "Seq Rate (kgC/m²/yr)": data["seq_rate"],
+                "Biomass (kgC/m²)": data["biomass"],
+                "Seq Rate (fraction of biomass/yr)": data["seq_rate"],
                 "Height (m)": f"{data['height'][0]}–{data['height'][1]}",
                 "Coverage (%)": f"{data['default_coverage'] * 100:.0f}%",
             }

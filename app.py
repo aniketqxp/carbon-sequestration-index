@@ -342,6 +342,9 @@ def render_report_card(results: dict) -> None:
     csi_percent = min(csi_float * 20, 100)  # scale 0-5 to 0-100%
 
     st.markdown("### Carbon Sequestration Report")
+    st.caption(
+        "Modelled estimate from an RGB pseudo-NDVI proxy and synthetic species assumptions. Not measured NDVI, not field-validated, not carbon credits."
+    )
     st.markdown(
         f"""
 <div style="position: relative;">
@@ -448,7 +451,8 @@ def render_downloads(results: dict) -> None:
             use_container_width=True
         )
     with col3:
-        csv_bytes = pd.DataFrame([results["results"]]).to_csv(index=False).encode("utf-8")
+        report = {**results["results"], "Basis": "Modelled estimate from an RGB pseudo-NDVI proxy and synthetic species assumptions. Not measured NDVI, not field-validated, not carbon credits."}
+        csv_bytes = pd.DataFrame([report]).to_csv(index=False).encode("utf-8")
         st.download_button(
             "Download Report (CSV)",
             data=csv_bytes,
@@ -465,7 +469,7 @@ def render_downloads(results: dict) -> None:
 def main() -> None:
     st.markdown("<h1 class='title'>Carbon Sequestration Analysis Platform</h1>", unsafe_allow_html=True)
     st.markdown(
-        "<p class='subtitle'>Quantifying biomass and carbon offset capacity from multi-spectral imagery</p>", 
+        "<p class='subtitle'>Quantifying biomass and carbon offset capacity from RGB aerial imagery (modelled estimate)</p>", 
         unsafe_allow_html=True
     )
 
@@ -528,7 +532,7 @@ def main() -> None:
 
             p2, p98 = np.percentile(img, [2, 98])
             img_display = np.clip(img, p2, p98)
-            img_display = ((img_display - p2) / (p98 - p2) * 255).astype("uint8")
+            img_display = ((img_display - p2) / ((p98 - p2) or 1) * 255).astype("uint8")
             st.image(img_display, caption=f"Selected: {os.path.basename(jp2_path)}", use_container_width=True)
         except Exception as exc:
             st.error(f"Image preview error: {exc}")
