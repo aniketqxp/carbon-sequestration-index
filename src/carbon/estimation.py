@@ -4,13 +4,13 @@ carbon/estimation.py
 Core carbon sequestration estimation algorithms.
 
 Pipeline:
-  1. For each vegetated pixel, assign species probabilities from NDVI.
-  2. Compute annual carbon sequestration (kgCO₂e) per pixel.
-  3. Aggregate to region totals.
-  4. Derive the Carbon Sequestration Index (CSI) — a logarithmic scalar
-     analogous to the Richter scale.
+  1. For each vegetated pixel, assign species weights from the raw RGB proxy.
+  2. Compute a modelled annual uptake per pixel.
+  3. Summarise the assumption-weighted species mix.
 
-All carbon values are expressed in kg CO₂ equivalent (kgCO₂e) by default.
+Units: biomass is kgC/m², sequestration rate is a fraction of biomass per year,
+pixel area is m², so uptake is kgC/yr (kgCO₂/yr with the 3.67 factor). These
+are outputs of unvalidated assumptions, not field measurements.
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ def estimate_carbon(
     ndvi: np.ndarray,
     pixel_area_m2: float = 0.25,
     return_co2: bool = True,
+    species_data: dict | None = None,
 ) -> tuple[float, np.ndarray]:
     """
     Estimate annual carbon sequestration for each vegetated pixel.
@@ -50,15 +51,17 @@ def estimate_carbon(
 
     Args:
         vegetation_mask: 2-D binary array (0 = non-veg, 1 = vegetation).
-        ndvi:            2-D float array of NDVI values (same shape).
+        ndvi:            2-D float array of raw (unstretched) proxy values.
         pixel_area_m2:   Physical area of one pixel in m².
-        return_co2:      If True, output is in kgCO₂e; otherwise kgC.
+        return_co2:      If True, output is in kgCO₂; otherwise kgC.
+        species_data:    Species assumptions; defaults to create_species_data().
 
     Returns:
         total_carbon: Scalar total sequestration across all vegetated pixels.
         carbon_map:   2-D float32 array of per-pixel sequestration values.
     """
-    species_data = create_species_data()
+    if species_data is None:
+        species_data = create_species_data()
     total_carbon = 0.0
     carbon_map = np.zeros_like(vegetation_mask, dtype=np.float32)
 
@@ -91,82 +94,28 @@ def estimate_carbon(
 
 
 # ---------------------------------------------------------------------------
-# Carbon Sequestration Index
+# Species mix
 # ---------------------------------------------------------------------------
 
-def calculate_csi(total_carbon_kg: float, vegetated_area_m2: float) -> float:
+def species_mix(
+    vegetation_mask: np.ndarray,
+    ndvi: np.ndarray,
+    species_data: dict,
+) -> dict[str, float]:
     """
-    Compute the Carbon Sequestration Index (CSI) on a logarithmic scale.
-
-    CSI is inspired by the Richter magnitude scale:
-
-        CSI = log10( carbon_t_ha_yr / 0.25 + 1 )
-
-    where carbon_t_ha_yr is in metric tonnes of CO₂e per hectare per year.
-    A reference of 0.25 t/ha/yr anchors the scale so that:
-
-        CSI ≈ 1  →  Grasslands / sparse vegetation
-        CSI ≈ 2  →  Shrublands / young plantations
-        CSI ≈ 3  →  Established forests
-        CSI ≈ 4  →  Mature native forests
-
-    Args:
-        total_carbon_kg:   Total annual sequestration in kg (CO₂e or C).
-        vegetated_area_m2: Total vegetated area in m².
-
-    Returns:
-        CSI value (float ≥ 0, typically 0–4, unbounded above).
+    Mean species weight over the pixels that estimate_carbon() counts
+    (inside the mask with a positive proxy). Empty dict if there are none.
     """
-    area_ha = vegetated_area_m2 / 10_000
-    if area_ha == 0:
-        return 0.0
+    values, counts = np.unique(
+        ndvi[(vegetation_mask > 0) & (ndvi > 0)], return_counts=True
+    )
+    if values.size == 0:
+        return {}
 
-    carbon_t_ha_yr = (total_carbon_kg / 1_000) / area_ha
-    return float(np.log10(carbon_t_ha_yr / 0.25 + 1))
+    mix = dict.fromkeys(species_data, 0.0)
+    for value, count in zip(values, counts):
+        for name, prob in calculate_species_probabilities(value, species_data).items():
+            mix[name] += float(prob * count)
 
-
-# ---------------------------------------------------------------------------
-# Result formatting
-# ---------------------------------------------------------------------------
-
-# CSI interpretation bands
-CSI_INTERPRETATION = {
-    "0.0–0.5":  "Degraded / Bare land",
-    "0.5–1.5":  "Grasslands / Sparse vegetation",
-    "1.5–2.5":  "Shrublands / Young plantations",
-    "2.5–3.5":  "Established forests",
-    "3.5–4.5":  "Mature native forests",
-    ">4.5":     "Exceptional carbon sinks",
-}
-
-
-def format_results(
-    total_carbon: float,
-    vegetated_area_m2: float,
-    csi: float,
-    reference_area_ha: float = 100.0,
-) -> dict[str, str]:
-    """
-    Format carbon metrics into a human-readable results dictionary.
-
-    Args:
-        total_carbon:       Total annual CO₂e sequestration (kg).
-        vegetated_area_m2:  Vegetated area (m²).
-        csi:                Pre-computed CSI value.
-        reference_area_ha:  Total study region area for the regional rate
-                            (default 100 ha = 1 km²).
-
-    Returns:
-        Ordered dict of {metric_label: formatted_string}.
-    """
-    area_ha = vegetated_area_m2 / 10_000
-    carbon_t_ha_yr = (total_carbon / 1_000) / area_ha if area_ha > 0 else 0.0
-    carbon_t_total_region = (total_carbon / 1_000) / reference_area_ha
-
-    return {
-        "Vegetated Area":                    f"{area_ha:.2f} hectares",
-        "Total Annual Sequestration":        f"{total_carbon / 1_000:.1f} metric tons CO₂e",
-        "Areal Rate (Vegetated)":            f"{carbon_t_ha_yr:.2f} tCO₂e/ha/yr",
-        "Areal Rate (Total Region)":         f"{carbon_t_total_region:.2f} tCO₂e/ha/yr",
-        "Carbon Sequestration Index (CSI)":  f"{csi:.2f}",
-    }
+    n = counts.sum()
+    return {name: total / n for name, total in mix.items()}

@@ -16,9 +16,9 @@
 
 ## Project Overview
 
-Urban green spaces are often unquantified assets in the fight against climate change. The **Carbon Sequestration Estimator** turns high-resolution aerial imagery into a modelled estimate of annual sequestration and a **Carbon Sequestration Index (CSI)**, using computer vision and a probabilistic species model.
+Urban green spaces are often unquantified assets in the fight against climate change. The **Carbon Sequestration Estimator** detects vegetation in high-resolution aerial imagery and shows how assumed species parameters shape a modelled uptake pattern. It reports vegetated area, the raw RGB proxy and a species mix; it does not report carbon totals or an index.
 
-> **Scope of the numbers.** The vegetation signal is an RGB pseudo-NDVI proxy, not measured NDVI. Species, biomass and sequestration parameters are synthetic, literature-informed assumptions. Nothing has been field-validated, and the outputs are not verified carbon accounting or carbon credits. The CSI bands are an illustrative heuristic.
+> **Scope of the numbers.** The vegetation signal is an RGB pseudo-NDVI proxy, not measured NDVI. Species, biomass and sequestration parameters are synthetic, literature-informed assumptions. Nothing has been field-validated, and the outputs are not verified carbon accounting or carbon credits.
 
 ---
 
@@ -34,11 +34,11 @@ graph TD
     C -->|Pass| D[Morphology: Close/Open/Clean]
     C -->|Fail| B
     D --> E[(Canopy Mask)]
-    E --> F([Spectral Analysis: Pseudo-NDVI])
+    E --> F([Raw RGB Pseudo-NDVI])
     F --> G[Gaussian Species Assignment]
-    G --> H[Biomass & Sequestration Logic]
-    H --> I>Final CSI Score]
-    I --> J[/Visual Heatmaps & CSV Exports/]
+    G --> H[Species Mix & Relative Model Map]
+    F --> I>Stretched Copy for Display Only]
+    H --> J[/Visual Maps & CSV Exports/]
 
     %% Styling
     style A fill:#2d3436,stroke:#000,color:#fff
@@ -49,7 +49,7 @@ graph TD
     style F fill:#fdcb6e,stroke:#000,color:#000
     style G fill:#e17055,stroke:#000,color:#fff
     style H fill:#d63031,stroke:#000,color:#fff
-    style I fill:#2d3436,stroke:#000,color:#fff
+    style I fill:#636e72,stroke:#000,color:#fff
     style J fill:#2d3436,stroke:#000,color:#fff
 ```
 
@@ -57,7 +57,7 @@ graph TD
 
 ## Technical Methodology
 
-The platform leverages a multi-stage analytical pipeline to derive carbon estimates from RGB imagery:
+The platform leverages a multi-stage analytical pipeline to explore vegetation from RGB imagery:
 
 ### 1. Vegetation Detection
 Utilizes a Random Forest classifier (via `detectree`) to segment canopy pixels. A morphological cleanup pass removes sensor noise.
@@ -69,14 +69,20 @@ $$
 \text{pseudo-NDVI} = \frac{\text{Green} - \text{Red}}{\text{Green} + \text{Red} + \text{Blue} + \epsilon}
 $$
 
-The proxy is then min-max stretched within each image's vegetation mask, so values are relative to that image and are not comparable between images.
+The species model reads this raw value. A copy min-max stretched within each image's vegetation mask is used for display only.
 
-### 3. Carbon Sequestration Index (CSI)
-We model sequestration rates across six species using a Gaussian assignment model. The final **Carbon Sequestration Index** is expressed on a logarithmic scale:
+### 3. Species model
+A Gaussian assignment weights six synthetic species by their assumed coverage. Per pixel, uptake is the weighted `biomass (kgC/m²) × proxy factor × rate (1/yr)`, times pixel area, an assumed 0.65 urban factor and 3.67 kgCO₂/kgC. The app shows this only as a relative map and a species mix. Pixel size is entered by the user (1 m for the GeoNRW samples) and never guessed.
 
-$$
-\text{CSI} = \log_{10}\left(\frac{C_{\text{t/ha/yr}}}{0.25} + 1\right)
-$$
+## Offline Demo (synthetic data)
+
+```bash
+python carbon-demo/server.py   # then open http://127.0.0.1:8765
+```
+
+Needs only NumPy and pandas. It runs the same `src/` functions on a hand-made 48×32 colour tile, with live species and pixel-size controls. Its numbers describe that synthetic tile, not any real place.
+
+![Offline synthetic demo](carbon-demo/preview.png)
 
 ---
 
@@ -88,7 +94,7 @@ $$
 *Figure 1: Main application interface featuring the region selector, coordinate preview, and analysis parameters.*
 
 ![Carbon Sequestration Report](docs/screenshots/analysis_report.png)
-*Figure 2: Automated Carbon Sequestration Report featuring the revamped CSI gradient scale and high-fidelity metric cards.*
+*Figure 2: Automated Carbon Sequestration Report from the earlier version (the CSI and carbon totals shown have since been removed).*
 
 ![Processed Spatial Outputs](docs/screenshots/processed_outputs.png)
 *Figure 3: Multi-spectral analysis pipeline outputs including vegetation masks, the supplied segmentation mask (display only), NDVI proxies, and carbon density maps.*
@@ -132,8 +138,9 @@ Find sample data in the `geonrw_samples/` directory to try the pipeline immediat
 
 *   `app.py`: Main Streamlit presentation layer.
 *   `src/`: Core scientific packages (Carbon modules, Vegetation detection, Geospatial utilities).
+*   `carbon-demo/`: Offline synthetic demo.
 *   `scripts/`: Batch processing and hardware debugging tools.
-*   `tests/`: `test_numerics.py` holds the synthetic numerical checks (`python -m pytest tests/test_numerics.py`); the other files are manual integration scripts.
+*   `tests/`: `test_numerics.py` and `test_demo.py` hold the synthetic checks (`python -m pytest tests/test_numerics.py tests/test_demo.py`); the other files are manual integration scripts.
 *   `assets/`: Project branding and UI visuals.
 
 ---

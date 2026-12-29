@@ -41,7 +41,7 @@ def run_test():
         dst.write(img)
         
     print("Running process_image on crop...")
-    results = process_image(small_rgb, small_seg)
+    results = process_image(small_rgb, small_seg, pixel_area_m2=1.0)
     
     print("\n--- Results (200x200 crop) ---")
     for k, v in results['results'].items():

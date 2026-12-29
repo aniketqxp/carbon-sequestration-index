@@ -21,7 +21,8 @@ import matplotlib.pyplot as plt
 
 from src.vegetation.ndvi import calculate_ndvi_from_rgb, normalise_masked_ndvi
 from src.vegetation.detection import get_red_contour_mask
-from src.carbon.estimation import estimate_carbon, calculate_csi, format_results
+from src.carbon.estimation import estimate_carbon, species_mix
+from src.carbon.species import create_species_data
 
 
 # ---------------------------------------------------------------------------
@@ -79,27 +80,32 @@ def process_image(
     jp2_path: str,
     tif_path: str,
     confidence_thresh: float = 0.1,
-    min_area: float = 700.0
+    min_area: float = 700.0,
+    *,
+    pixel_area_m2: float,
+    species_data: dict | None = None,
 ) -> dict:
     """
-    End-to-end pipeline: raw imagery → carbon sequestration metrics + visuals.
+    End-to-end pipeline: raw imagery → relative model map, species mix + visuals.
 
     Steps
     -----
     1.  Load RGB image from JP2 with rasterio.
     2.  Write a temporary GeoTIFF so detectree can classify trees.
     3.  Build the refined vegetation mask (red-contour method).
-    4.  Compute and normalise pseudo-NDVI over the masked region.
+    4.  Compute the raw RGB proxy (and a stretched copy for display only).
     5.  Load the segmentation TIF and colourise it.
-    6.  Derive pixel area from the JP2's geotransform (fallback: 1 m²).
-    7.  Estimate per-pixel carbon sequestration and aggregate totals.
-    8.  Colourise the NDVI and carbon maps for display.
+    6.  Run the species model on the raw proxy with the supplied assumptions.
+    7.  Colourise the proxy and relative uptake maps.
 
     Args:
         jp2_path: Path to the aerial JP2 image.
         tif_path: Path to the segmentation mask TIF.
         confidence_thresh: Minimum detectree probability to consider [0-1].
         min_area: Minimum area of a vegetation patch (pixels).
+        pixel_area_m2: Ground area of one pixel, supplied by the caller. It is
+            never guessed from the file.
+        species_data: Species assumptions; defaults to create_species_data().
 
     Returns:
         Dict with keys listed in docstring...
@@ -107,6 +113,11 @@ def process_image(
     # ------------------------------------------------------------------
     # 1. Load RGB image
     # ------------------------------------------------------------------
+    if not pixel_area_m2 or not np.isfinite(pixel_area_m2) or pixel_area_m2 <= 0:
+        raise ValueError("pixel_area_m2 must be a positive number.")
+    if species_data is None:
+        species_data = create_species_data()
+
     image = load_jp2_as_rgb(jp2_path)
     height, width = image.shape[:2]
 
@@ -152,11 +163,6 @@ def process_image(
 
     biased_y_pred = np.where(y_pred > confidence_thresh, 1, 0)
     
-    # Adaptive fallback if detection is completely empty but there's "some" confidence
-    if np.sum(biased_y_pred) == 0 and y_pred.max() > 0.01:
-        print(f"Warning: No vegetation found at confidence > {confidence_thresh}. Falling back to 0.02.")
-        biased_y_pred = np.where(y_pred > 0.02, 1, 0)
-        
     px_count = np.sum(biased_y_pred)
     print(f"Thresholded ({confidence_thresh}) raw pixels: {px_count} ({px_count/(height*width)*100:.2f}%)")
     
@@ -165,10 +171,10 @@ def process_image(
     red_contour_mask = get_red_contour_mask(biased_y_pred, binary_mask, min_area=min_area)
 
     # ------------------------------------------------------------------
-    # 4. NDVI (masked & normalised)
+    # 4. Raw proxy (model input) and stretched copy (display only)
     # ------------------------------------------------------------------
-    ndvi        = calculate_ndvi_from_rgb(image)
-    masked_ndvi = normalise_masked_ndvi(ndvi, red_contour_mask)
+    ndvi         = calculate_ndvi_from_rgb(image)
+    display_ndvi = normalise_masked_ndvi(ndvi, red_contour_mask)
 
     # ------------------------------------------------------------------
     # 5. Segmentation TIF → colourised array
@@ -187,39 +193,31 @@ def process_image(
     veg_colored = (plt.cm.viridis(red_contour_mask.astype(np.float32))[:, :, :3] * 255).astype(np.uint8)
 
     # ------------------------------------------------------------------
-    # 6. Pixel area from metadata (with fallback)
+    # 6. Species model on the raw proxy
     # ------------------------------------------------------------------
-    pixel_area = 100.0   # Default: Sentinel-2 (10m x 10m)
-    try:
-        import rasterio as rio
-        with rio.open(jp2_path) as src:
-            transform = src.transform
-            pixel_area = abs(transform[0]) * abs(transform[4])
-    except:
-        pass  # keep default if rasterio hangs/fails
-
-    if pixel_area < 0.01:
-        pixel_area = 1.0  # fallback for unscaled imagery
-
-    # ------------------------------------------------------------------
-    # 7. Carbon estimation
-    # ------------------------------------------------------------------
-    total_carbon, carbon_map = estimate_carbon(
-        red_contour_mask, masked_ndvi, pixel_area
+    # The total is deliberately discarded: it is not a field measurement.
+    _, carbon_map = estimate_carbon(
+        red_contour_mask, ndvi, pixel_area_m2, species_data=species_data
     )
 
-    vegetated_area_m2 = np.sum(red_contour_mask > 0) * pixel_area
-    csi               = calculate_csi(total_carbon, vegetated_area_m2)
-    region_area_ha    = height * width * pixel_area / 10_000
-    results           = format_results(
-        total_carbon, vegetated_area_m2, csi, reference_area_ha=region_area_ha
-    )
+    vegetated = red_contour_mask > 0
+    n_veg = int(vegetated.sum())
+    results = {
+        "Vegetated Area": f"{n_veg * pixel_area_m2 / 10_000:.4f} hectares",
+        "Assumed Pixel Area": f"{pixel_area_m2:g} m²",
+        "Mean Raw RGB Proxy (vegetated, unitless)": (
+            f"{ndvi[vegetated].mean():.3f}" if n_veg else "n/a"
+        ),
+        "Vegetated Pixels with Positive Proxy": (
+            f"{(ndvi[vegetated] > 0).mean() * 100:.1f}%" if n_veg else "n/a"
+        ),
+    }
 
     # ------------------------------------------------------------------
     # 8. Visualisation arrays
     # ------------------------------------------------------------------
     # NDVI → JET colourmap (BGR→RGB)
-    ndvi_viz    = (masked_ndvi * 255).astype(np.uint8)
+    ndvi_viz    = (display_ndvi * 255).astype(np.uint8)
     ndvi_bgr    = cv2.applyColorMap(ndvi_viz, cv2.COLORMAP_JET)
     ndvi_bgr[red_contour_mask == 0] = 0
     ndvi_rgb    = cv2.cvtColor(ndvi_bgr, cv2.COLOR_BGR2RGB)
@@ -230,8 +228,6 @@ def process_image(
     carbon_bgr  = cv2.applyColorMap(carbon_viz, cv2.COLORMAP_VIRIDIS)
     carbon_rgb  = cv2.cvtColor(carbon_bgr, cv2.COLOR_BGR2RGB)
 
-    from src.carbon.estimation import CSI_INTERPRETATION  # avoid circular at module level
-
     return {
         "original_image":    image,
         "vegetation_mask":   veg_colored,
@@ -239,8 +235,5 @@ def process_image(
         "ndvi_image":        ndvi_rgb,
         "carbon_map":        carbon_rgb,
         "results":           results,
-        "interpretation":    CSI_INTERPRETATION,
-        "csi":               csi,
-        "total_carbon":      total_carbon,
-        "vegetated_area":    vegetated_area_m2,
+        "species_mix":       species_mix(red_contour_mask, ndvi, species_data),
     }

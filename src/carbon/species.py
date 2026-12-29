@@ -156,9 +156,7 @@ def calculate_species_probabilities(ndvi: float, species_data: dict) -> dict[str
         )
 
     total = sum(probs.values())
-    if total == 0:
-        # Uniform fallback to avoid division by zero
-        n = len(probs)
-        return {k: 1.0 / n for k in probs}
+    if total <= 0:
+        raise ValueError("At least one species coverage weight must be positive.")
 
     return {k: v / total for k, v in probs.items()}

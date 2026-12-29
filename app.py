@@ -146,53 +146,7 @@ st.markdown(
         color: #0f172a; 
         letter-spacing: -0.02em;
     }
-    .carbon-highlight { 
-        font-size: 2.5rem; 
-        color: #059669; 
-        font-weight: 900; 
-        letter-spacing: -0.04em;
-        line-height: 1;
-    }
 
-    /* CSI Scale */
-    .csi-scale {
-        height: 10px;
-        background: linear-gradient(90deg, 
-            #ef4444 0%, 
-            #f59e0b 20%, 
-            #f1c40f 40%, 
-            #2ecc71 60%, 
-            #22c55e 80%, 
-            #16a085 100%
-        );
-        border-radius: 5px;
-        margin: 1.5rem 0 0.75rem 0;
-        position: relative;
-        overflow: visible;
-        box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
-    }
-    .csi-marker {
-        position: absolute;
-        top: -6px;
-        width: 6px;
-        height: 22px;
-        background: #ffffff;
-        border: 2px solid #0f172a;
-        border-radius: 3px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-        z-index: 2;
-        transition: left 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-    .csi-labels {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.7rem;
-        font-weight: 600;
-        color: #94a3b8;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-    
     /* Timer display */
     .timer-display {
         background: #ffffff;
@@ -273,8 +227,8 @@ def render_species_editor() -> dict:
 
     with st.expander("Adjust Species Coverage", expanded=False):
         st.markdown(
-            "Adjust the species distribution percentages below "
-            "(values must sum to 100%):"
+            "Assumed species coverage weights (values must sum to 100%). "
+            "They change the species mix and relative model map on the next run."
         )
         _, _, content_col, _, _ = st.columns([1, 1, 2, 1, 1])
 
@@ -332,70 +286,46 @@ def render_detection_settings() -> tuple[float, float]:
 
 
 # ---------------------------------------------------------------------------
-# Helper: render the carbon report card
+# Helper: render the model report card
 # ---------------------------------------------------------------------------
 
-def render_report_card(results: dict) -> None:
-    """Render the styled carbon sequestration report card."""
-    r = results["results"]
-    csi_float = float(r["Carbon Sequestration Index (CSI)"].split()[0])
-    csi_percent = min(csi_float * 20, 100)  # scale 0-5 to 0-100%
+BASIS = (
+    "RGB pseudo-NDVI proxy and synthetic species assumptions. Not measured NDVI "
+    "and not field-validated. No carbon totals or credits are reported."
+)
 
-    st.markdown("### Carbon Sequestration Report")
-    st.caption(
-        "Modelled estimate from an RGB pseudo-NDVI proxy and synthetic species assumptions. Not measured NDVI, not field-validated, not carbon credits."
+
+def render_report_card(results: dict) -> None:
+    """Render area, raw proxy summary and assumption-weighted species mix."""
+    cards = "".join(
+        f'<div class="metric-card"><div class="metric-title">{label}</div>'
+        f'<div class="metric-value">{value}</div></div>'
+        for label, value in results["results"].items()
     )
+
+    st.markdown("### Vegetation Model Report")
+    st.caption(BASIS)
     st.markdown(
-        f"""
-<div style="position: relative;">
-  <div class="report-card">
-    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
-      <div class="metric-card">
-        <div class="metric-title">Vegetated Area</div>
-        <div class="metric-value">{r["Vegetated Area"]}</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-title">Sequestration Rate (Vegetated)</div>
-        <div class="metric-value">{r["Areal Rate (Vegetated)"]}</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-title">Sequestration Rate (Total Region)</div>
-        <div class="metric-value">{r["Areal Rate (Total Region)"]}</div>
-      </div>
-      <div class="metric-card" style="grid-column: span 2;">
-        <div class="metric-title">Total Annual Carbon Sequestration</div>
-        <div class="carbon-highlight">{r["Total Annual Sequestration"]}</div>
-      </div>
-    </div>
-    <div style="margin-top: 1.5rem;">
-      <div style="display: flex; align-items: center; justify-content: space-between;">
-        <div style="font-weight: 600; color: #1e293b; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.75rem;">Carbon Sequestration Index (CSI)</div>
-        <div style="font-size: 1.25rem; font-weight: 700; color: #10b981;">{r["Carbon Sequestration Index (CSI)"]}</div>
-      </div>
-      <div class="csi-scale">
-        <div class="csi-marker" style="left: {csi_percent:.1f}%;"></div>
-      </div>
-      <div class="csi-labels">
-        <div>0.0</div><div>1.0</div><div>2.0</div><div>3.0</div><div>4.0</div><div>5.0+</div>
-      </div>
-    </div>
-  </div>
-</div>
-""",
+        '<div class="report-card"><div style="display: grid; '
+        f'grid-template-columns: repeat(2, 1fr); gap: 1rem;">{cards}</div></div>',
         unsafe_allow_html=True,
     )
 
-    with st.expander("Interpretation Guide", expanded=False):
-        legend_colors = ["#ef4444", "#f59e0b", "#f1c40f", "#2ecc71", "#22c55e", "#16a085"]
-        bands = list(results["interpretation"].items())
-        for (band, label), color in zip(bands, legend_colors):
-            st.markdown(
-                f'<div style="display:flex;align-items:center;margin-bottom:0.4rem;">'
-                f'<div style="width:12px;height:12px;background:{color};border-radius:2px;'
-                f'margin-right:0.5rem;"></div>'
-                f'<div style="font-size: 0.85rem;"><strong style="color:#0f172a;">{band}</strong>: {label}</div></div>',
-                unsafe_allow_html=True,
-            )
+    st.markdown("#### Assumption-weighted species mix")
+    if results["species_mix"]:
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Species": list(results["species_mix"]),
+                    "Model weight (%)": [
+                        round(v * 100, 1) for v in results["species_mix"].values()
+                    ],
+                }
+            ),
+            use_container_width=True,
+        )
+    else:
+        st.info("No vegetated pixels with a positive proxy value.")
 
 
 # ---------------------------------------------------------------------------
@@ -411,12 +341,11 @@ def render_output_images(results: dict) -> None:
 
     col1, col2 = st.columns(2)
     with col1:
-        st.image(results["ndvi_image"],        caption="NDVI (Pseudo — RGB proxy)",             use_container_width=True)
+        st.image(results["ndvi_image"],        caption="RGB proxy, stretched for display only", use_container_width=True)
     with col2:
         st.image(
             results["carbon_map"],
-            caption=f"Carbon Sequestration Map  "
-                    f"(Total: {results['total_carbon'] / 1000:.1f} tCO2e/yr)",
+            caption="Relative model uptake (synthetic assumptions, scaled to image max)",
             use_container_width=True,
         )
 
@@ -436,27 +365,31 @@ def render_downloads(results: dict) -> None:
     col1, col2, col3 = st.columns(3)
     with col1:
         st.download_button(
-            "Download NDVI Map",
+            "Download Proxy Map",
             data=_to_png_bytes(results["ndvi_image"]),
-            file_name="ndvi_map.png",
+            file_name="rgb_proxy_map.png",
             mime="image/png",
             use_container_width=True
         )
     with col2:
         st.download_button(
-            "Download Carbon Map",
+            "Download Relative Model Map",
             data=_to_png_bytes(results["carbon_map"]),
-            file_name="carbon_map.png",
+            file_name="relative_model_map.png",
             mime="image/png",
             use_container_width=True
         )
     with col3:
-        report = {**results["results"], "Basis": "Modelled estimate from an RGB pseudo-NDVI proxy and synthetic species assumptions. Not measured NDVI, not field-validated, not carbon credits."}
+        mix = {
+            f"Species weight: {name} (%)": round(v * 100, 1)
+            for name, v in results["species_mix"].items()
+        }
+        report = {**results["results"], **mix, "Basis": BASIS}
         csv_bytes = pd.DataFrame([report]).to_csv(index=False).encode("utf-8")
         st.download_button(
             "Download Report (CSV)",
             data=csv_bytes,
-            file_name="carbon_sequestration_report.csv",
+            file_name="vegetation_model_report.csv",
             mime="text/csv",
             use_container_width=True
         )
@@ -469,7 +402,7 @@ def render_downloads(results: dict) -> None:
 def main() -> None:
     st.markdown("<h1 class='title'>Carbon Sequestration Analysis Platform</h1>", unsafe_allow_html=True)
     st.markdown(
-        "<p class='subtitle'>Quantifying biomass and carbon offset capacity from RGB aerial imagery (modelled estimate)</p>", 
+        "<p class='subtitle'>Exploring vegetation and species assumptions on RGB aerial imagery (unvalidated model)</p>", 
         unsafe_allow_html=True
     )
 
@@ -540,24 +473,34 @@ def main() -> None:
     if jp2_path is not None and tif_path is not None:
         species_data = render_species_editor()
         conf, area   = render_detection_settings()
+        is_upload = st.session_state.get("is_temp", False)
+        pixel_size = st.number_input(
+            "Ground pixel size (m per pixel side)",
+            min_value=0.01,
+            value=None if is_upload else 1.0,
+            key=f"pixel_size_{is_upload}",
+            help="Area = pixels × size². GeoNRW samples are 1 m; uploads must state theirs.",
+        )
 
         st.markdown("<br>", unsafe_allow_html=True)
         _, btn_col, _ = st.columns([1, 2, 1])
         
         with btn_col:
-            if st.button("RUN ANALYSIS", use_container_width=True):
+            if st.button("RUN ANALYSIS", use_container_width=True, disabled=pixel_size is None):
                 class ThreadResult:
                     def __init__(self):
                         self.result = None
                         self.error = None
                         self.done = False
 
-                def background_processing(container, jp2, tif, c_thresh, m_area):
+                def background_processing(container, jp2, tif, c_thresh, m_area, p_area, species):
                     try:
                         container.result = process_image(
                             jp2, tif, 
                             confidence_thresh=c_thresh, 
-                            min_area=m_area
+                            min_area=m_area,
+                            pixel_area_m2=p_area,
+                            species_data=species,
                         )
                     except Exception as e:
                         container.error = e
@@ -567,7 +510,8 @@ def main() -> None:
                 result_container = ThreadResult()
                 t = threading.Thread(
                     target=background_processing, 
-                    args=(result_container, jp2_path, tif_path, conf, area)
+                    args=(result_container, jp2_path, tif_path, conf, area,
+                          pixel_size ** 2, species_data)
                 )
                 add_script_run_ctx(t)
                 

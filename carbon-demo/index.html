@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RGB vegetation proxy demo (synthetic)</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0 auto; max-width: 1200px; padding: 24px; color: #1e293b;
+         font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  h1 { margin: 0; font-size: 26px; color: #0f172a; }
+  h2 { font-size: 17px; margin: 0 0 12px; color: #0f172a; }
+  section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin-top: 16px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 14px; margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; }
+  figure { margin: 0; }
+  canvas { width: 360px; height: 240px; image-rendering: pixelated; border-radius: 4px; display: block; }
+  figcaption, .muted { color: #64748b; font-size: 12px; margin-top: 4px; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 3px 10px; border-bottom: 1px solid #f1f5f9; }
+  th:first-child, td:first-child { text-align: left; }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; }
+  .control { display: grid; grid-template-columns: 100px 190px 80px; gap: 8px; align-items: center; }
+  button { padding: 6px 12px; border: 0; border-radius: 4px; background: #0f172a; color: #fff; cursor: pointer; }
+  .big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .flow span { border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 9px; font-size: 12px; }
+  .pass { color: #047857; } .fail { color: #b91c1c; font-weight: 700; }
+  body.busy #results { opacity: .35; }
+  #status { min-height: 20px; color: #64748b; }
+  #error { color: #b91c1c; font-weight: 600; min-height: 20px; }
+</style>
+</head>
+<body>
+<h1>RGB vegetation proxy: what the assumptions do</h1>
+<div class="note"><b>Synthetic demonstration.</b> Hand-made colour patches, a mask set by construction and
+assumed species parameters. No real imagery, tree detection or ML. The proxy is not measured NDVI;
+the outputs are not field-validated, not a site carbon total and not carbon credits.</div>
+
+<section>
+  <h2>1 · Synthetic tile and proxy</h2>
+  <div class="row">
+    <figure><canvas id="rgb" width="48" height="32"></canvas><figcaption>Synthetic RGB, 48 × 32 px. Top row is vegetation; bottom row is not.</figcaption></figure>
+    <figure><canvas id="raw" width="48" height="32"></canvas><figcaption>Raw (G−R)/(R+G+B), fixed scale −1 red · 0 white · +1 green. Model input.</figcaption></figure>
+    <figure><canvas id="display" width="48" height="32"></canvas><figcaption>Display only: stretched to 0–1 inside the mask. Never fed to the model.</figcaption></figure>
+  </div>
+  <div id="probe" class="muted">Hover a tile to read one pixel.</div>
+  <table id="patches"></table>
+  <div class="muted">Water has a positive proxy although it is not vegetation: the proxy alone cannot classify land cover.</div>
+</section>
+
+<section>
+  <h2>2 · Species assumptions (live)</h2>
+  <div id="status" role="status">Computing…</div>
+  <div class="row">
+    <div>
+      <div id="sliders"></div>
+      <div class="control"><label for="pixel">Pixel size (m)</label>
+        <input id="pixel" type="number" min="0.1" max="100" step="0.1" value="1"><span class="muted">per side</span></div>
+      <p><button id="preset">Preset: grass-heavy mix</button> <button id="reset">Reset</button></p>
+      <div id="error" role="alert"></div>
+    </div>
+    <div id="results" class="row">
+    <div>
+      <div class="muted">Mean modelled uptake per vegetated m²</div>
+      <div class="big" id="rate"></div>
+      <div id="rateBase" class="muted"></div>
+      <p class="muted">× explicit area of this synthetic tile</p>
+      <div id="area"></div>
+      <div class="muted">= synthetic-tile model output (not a field total)</div>
+      <div class="big" id="output"></div>
+    </div>
+    <table id="mix"></table>
+    <figure><canvas id="uptake" width="48" height="32"></canvas><figcaption>Per-pixel modelled rate, scale fixed at 0 to 0.6 kgCO₂/m²/yr.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>3 · Architecture and numeric checks</h2>
+  <div class="flow"><span>synthetic_tile()</span>→<span>calculate_ndvi_from_rgb()</span>→<span>estimate_carbon() + species_mix()</span>→<span>this page</span></div>
+  <div class="flow"><span>same raw proxy</span>→<span>normalise_masked_ndvi()</span>→<span>display image only</span></div>
+  <p id="units"></p>
+  <table id="assumptions"></table>
+  <h2 style="margin-top:16px">Checks (computed by the server; also asserted in <code>tests/test_demo.py</code>)</h2>
+  <div id="checks"></div>
+  <p class="muted">Not exercised here: the Streamlit app, JP2 loading and detectree tree detection.</p>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const PRESET = {Oak: 5, Pine: 5, Maple: 5, Rhododendron: 10, Juniper: 15, Fescue: 60};
+let data, weights = null, request = 0;
+
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const diverging = v => v < 0 ? mix([255,255,255], [185,28,28], -v) : mix([255,255,255], [4,120,87], v);
+const ramp = t => mix([68,1,84], [253,231,37], Math.min(t, 1));
+
+function draw(id, colour) {
+  const ctx = $(id).getContext("2d");
+  data.mask.forEach((row, y) => row.forEach((_, x) => {
+    ctx.fillStyle = `rgb(${colour(y, x).join(",")})`;
+    ctx.fillRect(x, y, 1, 1);
+  }));
+}
+
+function table(id, head, rows) {
+  $(id).innerHTML = "<tr>" + head.map(h => `<th>${h}</th>`).join("") + "</tr>" +
+    rows.map(r => "<tr>" + r.map(c => `<td>${c}</td>`).join("") + "</tr>").join("");
+}
+
+function buildSliders() {
+  $("sliders").innerHTML = Object.keys(data.defaults).map(n =>
+    `<div class="control"><label for="w_${n}">${n}</label>
+     <input type="range" id="w_${n}" min="0" max="100" step="1" value="${weights[n]}">
+     <span id="s_${n}" class="muted"></span></div>`).join("");
+  Object.keys(weights).forEach(n => $("w_" + n).oninput = e => { weights[n] = +e.target.value; update(); });
+}
+
+function render() {
+  draw("rgb", (y, x) => data.image[y][x]);
+  draw("raw", (y, x) => diverging(data.raw[y][x]));
+  draw("display", (y, x) => data.mask[y][x] ? ramp(data.display[y][x]) : [30,41,59]);
+  draw("uptake", (y, x) => data.mask[y][x] ? ramp(data.per_pixel_rate[y][x] / 0.6) : [30,41,59]);
+
+  table("patches", ["Patch", "Base RGB", "Mean raw proxy", "In vegetation mask"],
+    data.patches.map(p => [`<span class="swatch" style="background:rgb(${p.rgb})"></span>${p.name}`,
+      p.rgb.join(", "), (Math.abs(p.raw) < 0.0005 ? 0 : p.raw).toFixed(3), p.vegetated ? "yes" : "no"]));
+
+  const total = Object.values(weights).reduce((a, b) => a + b, 0);
+  Object.keys(weights).forEach(n => $("s_" + n).textContent = (weights[n] / total * 100).toFixed(1) + "% share");
+
+  const m = data.mine, b = data.baseline;
+  const change = (m.rate_kgco2_m2_yr / b.rate_kgco2_m2_yr - 1) * 100;
+  $("rate").textContent = m.rate_kgco2_m2_yr.toFixed(3) + " kgCO₂/m²/yr";
+  $("rateBase").textContent = `Default weights: ${b.rate_kgco2_m2_yr.toFixed(3)} (${change >= 0 ? "+" : ""}${change.toFixed(1)}% now)`;
+  $("area").textContent = `${m.vegetated_pixels} px × ${+m.pixel_area_m2.toFixed(4)} m²/px = ${+m.vegetated_area_m2.toFixed(2)} m²`;
+  $("output").textContent = m.output_kgco2_yr.toFixed(1) + " kgCO₂/yr";
+  table("mix", ["Model mix", "Default", "Yours"], Object.keys(weights).map(n =>
+    [n, (b.mix[n] * 100).toFixed(1) + "%", (m.mix[n] * 100).toFixed(1) + "%"]));
+
+  $("units").innerHTML = `Per pixel: Σ species weight × biomass (kgC/m²) × clip(proxy / range max, 0.3, 1) × rate (1/yr),
+    × pixel area (m²) × ${data.constants.efficiency} assumed urban factor × ${data.constants.co2_per_c} kgCO₂/kgC.
+    Weight ∝ coverage × Gaussian(proxy; range midpoint, σ = 0.15). Proxy ≤ 0 contributes nothing.`;
+  table("assumptions", ["Species (assumed)", "Proxy range", "Biomass kgC/m²", "Rate 1/yr"],
+    Object.entries(data.species).map(([n, s]) => [n, s.ndvi_range.join("–"), s.biomass, s.seq_rate]));
+  $("checks").innerHTML = data.checks.map(c =>
+    `<div class="${c.passed ? "pass" : "fail"}">${c.passed ? "✓ PASS" : "✗ FAIL"} · ${c.name}</div>`).join("");
+  document.body.dataset.ready = String(request);
+}
+
+// Never leave earlier results on screen next to inputs that did not produce them.
+function fail(message) {
+  $("error").textContent = message;
+  ["rate", "rateBase", "area", "output", "mix"].forEach(id => $(id).textContent = "");
+  $("uptake").getContext("2d").clearRect(0, 0, 48, 32);
+  document.body.dataset.ready = String(request);
+}
+
+function busy(on) {
+  document.body.classList.toggle("busy", on);
+  $("status").textContent = on ? "Computing…" : "";
+}
+
+async function update() {
+  const mine = ++request;
+  busy(true);
+  const query = new URLSearchParams({...(weights || {}), pixel_size: $("pixel").value});
+  try {
+    const response = await fetch("/api/model?" + query);
+    const body = await response.json();
+    if (mine !== request) return;
+    busy(false);
+    if (!response.ok) return fail(body.error);
+    data = body;
+    $("error").textContent = "";
+    if (!weights) { weights = {...data.defaults}; buildSliders(); }
+    render();
+  } catch (e) {
+    if (mine !== request) return;
+    busy(false);
+    fail("Demo server not reachable.");
+  }
+}
+
+$("pixel").oninput = update;
+$("preset").onclick = () => { if (!data) return; weights = {...PRESET}; buildSliders(); update(); };
+$("reset").onclick = () => { if (!data) return; weights = {...data.defaults}; $("pixel").value = 1; buildSliders(); update(); };
+["rgb", "raw", "display"].forEach(id => $(id).onmousemove = e => {
+  const box = e.target.getBoundingClientRect();
+  const x = Math.min(47, Math.floor((e.clientX - box.left) / box.width * 48));
+  const y = Math.min(31, Math.floor((e.clientY - box.top) / box.height * 32));
+  $("probe").textContent = `Pixel (${x}, ${y}): RGB ${data.image[y][x].join(", ")} · raw ${data.raw[y][x].toFixed(3)}` +
+    (data.mask[y][x] ? ` · display ${data.display[y][x].toFixed(3)}` : " · outside mask");
+});
+update();
+</script>
+</body>
+</html>

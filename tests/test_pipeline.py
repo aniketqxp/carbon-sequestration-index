@@ -13,7 +13,7 @@ def run_test():
         os.makedirs(OUTPUT_DIR)
         
     print(f"Opening sample: {RGB_PATH}")
-    results = process_image(RGB_PATH, SEG_PATH)
+    results = process_image(RGB_PATH, SEG_PATH, pixel_area_m2=1.0)
     
     print("\n--- Results ---")
     for k, v in results['results'].items():

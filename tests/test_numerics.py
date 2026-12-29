@@ -63,8 +63,8 @@ def test_species_table_labels_rate_as_fraction():
     assert "Seq Rate (fraction of biomass/yr)" in get_species_data_table().columns
 
 
-def test_pipeline_region_rate_uses_actual_image_area(monkeypatch, tmp_path):
-    """A 20x50 image at 1 m2/pixel is 0.1 ha, not the 100 ha sample tile."""
+def test_pipeline_uses_raw_proxy_explicit_area_and_species(monkeypatch):
+    """Uniform (50,150,0) has raw proxy 0.5; 1000 px at 0.25 m2 is 0.025 ha."""
     image = np.zeros((20, 50, 3), dtype=np.uint8)
     image[:] = (50, 150, 0)
 
@@ -74,8 +74,6 @@ def test_pipeline_region_rate_uses_actual_image_area(monkeypatch, tmp_path):
     cv2.applyColorMap.side_effect = lambda arr, cmap: np.stack([arr] * 3, axis=-1)
 
     rasterio = MagicMock()
-    src = rasterio.open.return_value.__enter__.return_value
-    src.transform = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
 
     detectree = ModuleType("detectree")
     detectree.Classifier = MagicMock()
@@ -92,13 +90,23 @@ def test_pipeline_region_rate_uses_actual_image_area(monkeypatch, tmp_path):
         image_io, "get_red_contour_mask",
         lambda pred, binary, min_area: pred.astype(np.uint8),
     )
-    out = image_io.process_image("unused.jp2", "unused.tif")
+    from src.carbon.species import create_species_data
 
-    # Every pixel is vegetated, so both rates must agree.
+    oak_only = create_species_data()
+    for name, data in oak_only.items():
+        data["default_coverage"] = float(name == "Oak")
+    out = image_io.process_image(
+        "unused.jp2", "unused.tif", pixel_area_m2=0.25, species_data=oak_only
+    )
+
     results = out["results"]
-    assert out["vegetated_area"] == 1000
-    assert out["total_carbon"] > 0
-    assert results["Areal Rate (Total Region)"] == results["Areal Rate (Vegetated)"]
+    assert results["Vegetated Area"] == "0.0250 hectares"
+    assert results["Mean Raw RGB Proxy (vegetated, unitless)"] == "0.500"
+    assert out["species_mix"]["Oak"] == pytest.approx(1.0)
+    assert not {"csi", "total_carbon", "interpretation"} & set(out)
+
+    with pytest.raises(ValueError):
+        image_io.process_image("unused.jp2", "unused.tif", pixel_area_m2=0)
 
     for name in ("src.utils.image_io", "src.vegetation.detection"):
         sys.modules.pop(name, None)

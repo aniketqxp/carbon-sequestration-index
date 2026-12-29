@@ -24,7 +24,7 @@ with patch('detectree.Classifier', return_value=MockClassifier()):
         os.makedirs(OUTPUT_DIR)
         
     print(f"Running carbon pipeline test on: {RGB_PATH} (Mocked classification)")
-    results = process_image(RGB_PATH, SEG_PATH)
+    results = process_image(RGB_PATH, SEG_PATH, pixel_area_m2=1.0)
     
     print("\n--- Pipeline Analytics ---")
     for k, v in results['results'].items():
