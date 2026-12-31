@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RGB Vegetation Proxy — Static Synthetic Exhibit</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --ink: #0f172a;
+    --text: #1e293b;
+    --muted: #64748b;
+    --amber-bg: #fffbeb;
+    --amber-border: #fde68a;
+    --amber-ink: #78350f;
+    --pass: #047857;
+    --fail: #b91c1c;
+    --accent: #0f172a;
+    --accent-soft: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px 20px 48px;
+  }
+  header h1 {
+    margin: 6px 0 4px;
+    font-size: 26px;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .lead {
+    margin: 0;
+    color: var(--muted);
+    max-width: 72ch;
+  }
+  .caveat {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    border-radius: 8px;
+    color: var(--amber-ink);
+    font-size: 13px;
+  }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .summary-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .summary-card h3 {
+    margin: 0 0 4px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .summary-card p {
+    margin: 0;
+    font-size: 13px;
+  }
+  section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-top: 16px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  h3.sub {
+    margin: 18px 0 8px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+  }
+  figure { margin: 0; }
+  canvas {
+    width: 320px;
+    height: 213px;
+    image-rendering: pixelated;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    display: block;
+    background: #1e293b;
+  }
+  figcaption {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 5px;
+    max-width: 320px;
+  }
+  .probe {
+    margin-top: 10px;
+    padding: 6px 10px;
+    background: var(--accent-soft);
+    border-radius: 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .table-wrap {
+    overflow-x: auto;
+    margin-top: 12px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 780px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    text-align: right;
+    padding: 5px 10px;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: nowrap;
+  }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .swatch {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    border: 1px solid rgba(15, 23, 42, 0.15);
+  }
+  .controls {
+    min-width: 300px;
+    flex: 1 1 330px;
+  }
+  .control {
+    display: grid;
+    grid-template-columns: 108px minmax(110px, 1fr) 76px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .control input[type="range"] { width: 100%; }
+  .control input[type="number"] {
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  button {
+    padding: 7px 12px;
+    border: 1px solid var(--ink);
+    border-radius: 6px;
+    background: var(--ink);
+    color: #ffffff;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: #ffffff;
+    color: var(--ink);
+    border-color: var(--border-strong);
+  }
+  button:focus-visible, input:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+  .results {
+    flex: 2 1 520px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+  }
+  .metrics {
+    min-width: 220px;
+  }
+  .big {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .muted { color: var(--muted); font-size: 12px; }
+  .error {
+    color: var(--fail);
+    font-weight: 600;
+    font-size: 13px;
+    min-height: 20px;
+    margin-top: 6px;
+  }
+  .flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .flow span {
+    border: 1px solid var(--border-strong);
+    background: var(--accent-soft);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .flow .sep {
+    border: 0;
+    background: transparent;
+    padding: 0 2px;
+    font-family: inherit;
+    color: var(--muted);
+  }
+  code {
+    background: var(--accent-soft);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 12px;
+  }
+  .check { font-size: 13px; margin: 3px 0; }
+  .pass { color: var(--pass); }
+  .fail { color: var(--fail); font-weight: 700; }
+  .lineage {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .lineage-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    background: var(--bg);
+    font-size: 13px;
+  }
+  .lineage-box strong { display: block; color: var(--ink); margin-bottom: 3px; }
+  footer {
+    margin-top: 18px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Static synthetic exhibit · offline · zero backend · derived from local commit e9e79a7</div>
+    <h1>RGB vegetation proxy: what the assumptions do</h1>
+    <p class="lead">
+      A standalone browser port of the corrected synthetic Carbon model. It runs only on the
+      hand-authored 48&nbsp;&times;&nbsp;32 colour tile in JavaScript with no Python server, no satellite
+      data, and no external downloads.
+    </p>
+    <div class="caveat">
+      <strong>Synthetic demonstration — not field science.</strong>
+      Hand-made RGB colour patches, a vegetation mask set by construction, and assumed species
+      parameters. The proxy <code>(G&minus;R)/(R+G+B+&epsilon;)</code> is <strong>not measured NDVI</strong>
+      (no near-infrared band). No real imagery, tree detection, species identification, or ML is performed.
+      Outputs are <strong>not field-validated</strong>, not a site carbon total, and not carbon credits.
+    </div>
+    <div class="summary-grid">
+      <div class="summary-card">
+        <h3>What</h3>
+        <p>Shows how species weights and pixel size shift modelled uptake on a fixed 48&times;32 synthetic tile (768 vegetated pixels = 768&nbsp;m&sup2; at 1&nbsp;m/px).</p>
+      </div>
+      <div class="summary-card">
+        <h3>How</h3>
+        <p>Computes the raw <code>G&minus;R</code> RGB proxy in <code>model.js</code>, keeps the mask-stretched copy strictly for display, and applies the Gaussian assumption-weighted species model in-browser.</p>
+      </div>
+      <div class="summary-card">
+        <h3>How well</h3>
+        <p>Matches Python <code>src/</code> outputs across 6 recorded synthetic cases: <strong>0.170</strong> default / <strong>0.097</strong> grass-heavy kgCO<sub>2</sub>/m&sup2;/yr over 768&nbsp;m&sup2;.</p>
+      </div>
+    </div>
+  </header>
+
+  <section>
+    <h2>1 · Synthetic tile and raw RGB proxy vs display normalization</h2>
+    <div class="row">
+      <figure>
+        <canvas id="rgb" width="48" height="32" aria-label="Synthetic 48 by 32 RGB patch tile"></canvas>
+        <figcaption>Synthetic RGB, 48&nbsp;&times;&nbsp;32 px. Top row is vegetation (768 px); bottom row is non-vegetation (768 px).</figcaption>
+      </figure>
+      <figure>
+        <canvas id="raw" width="48" height="32" aria-label="Raw G minus R RGB proxy"></canvas>
+        <figcaption><strong>Model input:</strong> raw <code>(G&minus;R)/(R+G+B+&epsilon;)</code>, fixed scale &minus;1 red &middot; 0 white &middot; +1 green.</figcaption>
+      </figure>
+      <figure>
+        <canvas id="display" width="48" height="32" aria-label="Display-only normalized proxy inside mask"></canvas>
+        <figcaption><strong>Display only:</strong> min-max stretched to 0&ndash;1 inside the mask. <em>Never fed to the model.</em></figcaption>
+      </figure>
+    </div>
+    <div id="probe" class="probe">Hover any tile above to inspect a single pixel.</div>
+    <div class="table-wrap">
+      <table id="patches"></table>
+    </div>
+    <p class="muted">
+      Notice that <strong>Water</strong> has a positive raw proxy (+0.125) even though it is not vegetation:
+      the visible RGB proxy alone cannot classify land cover.
+    </p>
+  </section>
+
+  <section>
+    <h2>2 · Species assumptions &amp; pixel size (interactive)</h2>
+    <div class="row">
+      <div class="controls">
+        <div id="sliders"></div>
+        <div class="control" style="margin-top:10px">
+          <label for="pixel">Pixel size (m)</label>
+          <input id="pixel" type="number" min="0.1" max="100" step="0.1" value="1">
+          <span class="muted">per side</span>
+        </div>
+        <div class="btn-row">
+          <button id="preset" type="button">Preset: grass-heavy mix</button>
+          <button id="reset" type="button" class="secondary">Reset defaults</button>
+        </div>
+        <div id="error" class="error" role="alert"></div>
+      </div>
+
+      <div id="results" class="results">
+        <div class="metrics">
+          <div class="muted">Mean modelled uptake per vegetated m&sup2;</div>
+          <div class="big" id="rate">&mdash;</div>
+          <div id="rateBase" class="muted"></div>
+          <p class="muted" style="margin:12px 0 2px">&times; explicit area of this synthetic tile</p>
+          <div id="area">&mdash;</div>
+          <p class="muted" style="margin:12px 0 2px">= synthetic-tile model output (not a field total)</p>
+          <div class="big" id="output">&mdash;</div>
+        </div>
+        <div class="table-wrap" style="margin-top:0; min-width:220px">
+          <table id="mix"></table>
+        </div>
+        <figure>
+          <canvas id="uptake" width="48" height="32" aria-label="Per-pixel modelled uptake rate"></canvas>
+          <figcaption>Per-pixel modelled rate, fixed scale 0 to 0.6 kgCO<sub>2</sub>/m&sup2;/yr.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3 · Architecture, assumptions, and JS/Python parity</h2>
+    <div class="flow">
+      <span>syntheticTile()</span><span class="sep">&rarr;</span>
+      <span>calculateNdviFromRgb()</span><span class="sep">&rarr;</span>
+      <span>estimateCarbon() + speciesMix()</span><span class="sep">&rarr;</span>
+      <span>live UI</span>
+    </div>
+    <div class="flow">
+      <span>same raw proxy</span><span class="sep">&rarr;</span>
+      <span>normaliseMaskedNdvi()</span><span class="sep">&rarr;</span>
+      <span>display canvas only</span>
+    </div>
+    <p id="units" class="muted" style="font-size:13px; color:var(--text)"></p>
+    <div class="table-wrap">
+      <table id="assumptions"></table>
+    </div>
+
+    <h3 class="sub">Live model checks (computed in your browser)</h3>
+    <div id="checks"></div>
+
+    <h3 class="sub">Deterministic JS/Python parity on recorded synthetic cases (Python outputs recorded from commit <code>e9e79a7</code>)</h3>
+    <div class="table-wrap">
+      <table id="parity"></table>
+    </div>
+    <p class="muted">
+      These recorded Python reference values were generated directly from <code>carbon-demo/server.py</code>
+      and <code>src/</code> at commit <code>e9e79a7</code>. The browser computes each case live with
+      <code>model.js</code> and compares the absolute difference.
+    </p>
+  </section>
+
+  <section>
+    <h2>4 · Group baseline vs individual continuation</h2>
+    <div class="lineage">
+      <div class="lineage-box">
+        <strong>Group baseline (<code>main</code>, commit <code>b4ef138</code>)</strong>
+        Original team Streamlit prototype, documentation, and sample data workflow. Left untouched.
+      </div>
+      <div class="lineage-box">
+        <strong>Individual continuation (<code>6685d15</code> &rarr; <code>e9e79a7</code>)</strong>
+        Fixed RGB channel order (<code>G&minus;R</code> instead of <code>G&minus;B</code>), separated raw
+        proxy from display stretch, wired explicit pixel area &amp; species controls, removed CSI / carbon
+        totals / fallbacks, and added offline <code>carbon-demo/</code>.
+      </div>
+      <div class="lineage-box">
+        <strong>Static exhibit (<code>carbon-static/</code>)</strong>
+        Standalone, zero-dependency HTML/JS port of <code>carbon-demo/</code> so the synthetic model
+        can be inspected in any browser without running Python.
+      </div>
+    </div>
+    <p class="muted" style="margin-top:10px">
+      Not exercised here: the Streamlit app (<code>app.py</code>), JP2/rasterio imagery loading, and
+      <code>detectree</code> tree detection. No real satellite data is included in this folder.
+    </p>
+  </section>
+
+  <footer>
+    Built from <code>carbon-demo/</code> and <code>src/</code> at local commit <code>e9e79a7</code>.
+    All numbers describe the synthetic 48&times;32 tile only.
+  </footer>
+</main>
+
+<script src="model.js"></script>
+<script>
+(function () {
+  "use strict";
+  const M = window.CarbonModel;
+  const $ = (id) => document.getElementById(id);
+
+  let weights = M.defaultWeights();
+  let lastData = null;
+
+  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const diverging = (v) =>
+    v < 0 ? mixRgb([255, 255, 255], [185, 28, 28], -v) : mixRgb([255, 255, 255], [4, 120, 87], v);
+  const ramp = (t) => mixRgb([68, 1, 84], [253, 231, 37], Math.min(Math.max(t, 0), 1));
+
+  function drawCanvas(id, mask, colourFn) {
+    const ctx = $(id).getContext("2d");
+    for (let y = 0; y < M.TILE_H; y++) {
+      for (let x = 0; x < M.TILE_W; x++) {
+        ctx.fillStyle = "rgb(" + colourFn(y, x).join(",") + ")";
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+
+  function setTable(id, headers, rows) {
+    $(id).innerHTML =
+      "<thead><tr>" + headers.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead>" +
+      "<tbody>" +
+      rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") +
+      "</tbody>";
+  }
+
+  function buildSliders() {
+    const defaults = M.defaultWeights();
+    $("sliders").innerHTML = Object.keys(defaults)
+      .map(
+        (n) =>
+          '<div class="control">' +
+          '<label for="w_' + n + '">' + n + "</label>" +
+          '<input type="range" id="w_' + n + '" min="0" max="100" step="1" value="' + weights[n] + '">' +
+          '<span id="s_' + n + '" class="muted"></span>' +
+          "</div>"
+      )
+      .join("");
+    for (const n of Object.keys(weights)) {
+      $("w_" + n).addEventListener("input", (e) => {
+        weights[n] = Number(e.target.value);
+        update();
+      });
+    }
+  }
+
+  function clearResults(message) {
+    $("error").textContent = message;
+    $("rate").textContent = "—";
+    $("rateBase").textContent = "";
+    $("area").textContent = "—";
+    $("output").textContent = "—";
+    $("mix").innerHTML = "";
+    $("uptake").getContext("2d").clearRect(0, 0, M.TILE_W, M.TILE_H);
+  }
+
+  function update() {
+    const rawPixel = $("pixel").value.trim();
+    const pixelSize = rawPixel === "" ? NaN : Number(rawPixel);
+
+    let mine, base;
+    try {
+      mine = M.runModel(weights, pixelSize);
+      base = M.runModel(M.defaultWeights(), pixelSize);
+    } catch (err) {
+      clearResults(err.message);
+      return;
+    }
+
+    $("error").textContent = "";
+    lastData = mine;
+
+    drawCanvas("rgb", mine.mask, (y, x) => mine.image[y][x]);
+    drawCanvas("raw", mine.mask, (y, x) => diverging(mine.raw[y][x]));
+    drawCanvas("display", mine.mask, (y, x) => (mine.mask[y][x] ? ramp(mine.display[y][x]) : [30, 41, 59]));
+    drawCanvas("uptake", mine.mask, (y, x) => (mine.mask[y][x] ? ramp(mine.perPixelRate[y][x] / 0.6) : [30, 41, 59]));
+
+    setTable(
+      "patches",
+      ["Patch", "Base RGB", "Mean raw proxy", "In vegetation mask"],
+      mine.patches.map((p) => [
+        '<span class="swatch" style="background:rgb(' + p.rgb.join(",") + ')"></span>' + p.name,
+        p.rgb.join(", "),
+        (Math.abs(p.raw) < 0.0005 ? 0 : p.raw).toFixed(3),
+        p.vegetated ? "yes" : "no",
+      ])
+    );
+
+    const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
+    for (const n of Object.keys(weights)) {
+      $("s_" + n).textContent = ((weights[n] / totalWeight) * 100).toFixed(1) + "% share";
+    }
+
+    const changePct = (mine.rate_kgco2_m2_yr / base.rate_kgco2_m2_yr - 1) * 100;
+    $("rate").textContent = mine.rate_kgco2_m2_yr.toFixed(3) + " kgCO₂/m²/yr";
+    $("rateBase").textContent =
+      "Default weights: " +
+      base.rate_kgco2_m2_yr.toFixed(3) +
+      " (" +
+      (changePct >= 0 ? "+" : "") +
+      changePct.toFixed(1) +
+      "% vs default)";
+    $("area").textContent =
+      mine.vegetated_pixels +
+      " px × " +
+      Number(mine.pixel_area_m2.toFixed(4)) +
+      " m²/px = " +
+      Number(mine.vegetated_area_m2.toFixed(2)) +
+      " m²";
+    $("output").textContent = mine.output_kgco2_yr.toFixed(1) + " kgCO₂/yr";
+
+    setTable(
+      "mix",
+      ["Model mix", "Default", "Yours"],
+      Object.keys(weights).map((n) => [
+        n,
+        (base.mix[n] * 100).toFixed(1) + "%",
+        (mine.mix[n] * 100).toFixed(1) + "%",
+      ])
+    );
+
+    document.body.dataset.ready = "true";
+  }
+
+  function renderStaticSections() {
+    $("units").innerHTML =
+      "Per pixel: &Sigma; species weight &times; biomass (kgC/m&sup2;) &times; clip(proxy / range max, 0.3, 1) " +
+      "&times; rate (1/yr), &times; pixel area (m&sup2;) &times; " +
+      M.URBAN_EFFICIENCY_FACTOR +
+      " assumed urban factor &times; " +
+      M.CO2_CONVERSION_FACTOR +
+      " kgCO<sub>2</sub>/kgC. Weight &prop; coverage &times; Gaussian(proxy; range midpoint, &sigma; = " +
+      M.SIGMA +
+      "). Proxy &le; 0 contributes nothing.";
+
+    setTable(
+      "assumptions",
+      ["Species (assumed)", "Type", "Proxy range", "Biomass (kgC/m²)", "Rate (1/yr)", "Default wt"],
+      Object.entries(M.createSpeciesData()).map(([n, s]) => [
+        n,
+        s.type,
+        s.ndvi_range.join("–"),
+        s.biomass.toFixed(1),
+        s.seq_rate.toFixed(3),
+        (s.default_coverage * 100).toFixed(0) + "%",
+      ])
+    );
+
+    const checks = M.runChecks();
+    $("checks").innerHTML = checks
+      .map(
+        (c) =>
+          '<div class="check ' +
+          (c.passed ? "pass" : "fail") +
+          '">' +
+          (c.passed ? "✓ PASS" : "✗ FAIL") +
+          " · " +
+          c.name +
+          "</div>"
+      )
+      .join("");
+
+    const parityRows = M.PYTHON_REFERENCE_CASES.map((ref) => {
+      const js = M.runModel(ref.weights, ref.pixel_size_m);
+      const diffRate = Math.abs(js.rate_kgco2_m2_yr - ref.rate_kgco2_m2_yr);
+      const diffOut = Math.abs(js.output_kgco2_yr - ref.output_kgco2_yr);
+      const ok = diffRate < 1e-9 && diffOut < 1e-8;
+      return [
+        ref.label,
+        ref.vegetated_area_m2.toFixed(0) + " m²",
+        ref.rate_kgco2_m2_yr.toFixed(6),
+        js.rate_kgco2_m2_yr.toFixed(6),
+        diffRate.toExponential(1),
+        ref.output_kgco2_yr.toFixed(4),
+        js.output_kgco2_yr.toFixed(4),
+        '<span class="' + (ok ? "pass" : "fail") + '">' + (ok ? "✓ PASS" : "✗ FAIL") + "</span>",
+      ];
+    });
+
+    setTable(
+      "parity",
+      ["Synthetic case", "Veg. area", "Py rate", "JS rate", "|Δ rate|", "Py output", "JS output", "Parity"],
+      parityRows
+    );
+  }
+
+  $("pixel").addEventListener("input", update);
+  $("preset").addEventListener("click", () => {
+    weights = { ...M.GRASS_HEAVY_PRESET };
+    buildSliders();
+    update();
+  });
+  $("reset").addEventListener("click", () => {
+    weights = M.defaultWeights();
+    $("pixel").value = "1";
+    buildSliders();
+    update();
+  });
+
+  ["rgb", "raw", "display", "uptake"].forEach((id) => {
+    $(id).addEventListener("mousemove", (e) => {
+      if (!lastData) return;
+      const box = e.target.getBoundingClientRect();
+      const x = Math.min(M.TILE_W - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * M.TILE_W)));
+      const y = Math.min(M.TILE_H - 1, Math.max(0, Math.floor(((e.clientY - box.top) / box.height) * M.TILE_H)));
+      const isVeg = lastData.mask[y][x] > 0;
+      $("probe").textContent =
+        "Pixel (" + x + ", " + y + "): RGB " + lastData.image[y][x].join(", ") +
+        " · raw " + lastData.raw[y][x].toFixed(3) +
+        (isVeg
+          ? " · display " + lastData.display[y][x].toFixed(3) + " · rate " + lastData.perPixelRate[y][x].toFixed(3) + " kgCO₂/m²/yr"
+          : " · outside vegetation mask");
+    });
+  });
+
+  buildSliders();
+  renderStaticSections();
+  update();
+})();
+</script>
+</body>
+</html>
