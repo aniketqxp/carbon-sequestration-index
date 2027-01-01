@@ -9,9 +9,8 @@ Finds vegetation in aerial photos and shows an illustrative carbon uptake patter
 
 ## Where things live
 
-- Current version: the private repo `aniketqxp/carbon-sequestration-private`. Every task starts from it and ends in it.
-- Public copy: `aniketqxp/carbon-sequestration-index`. It changes only when the owner asks for it.
-- Old unsorted changes: branches named `leftovers/<date>` in the private repo. Lines of work that never joined: `before-<date>/*`.
+- Current version: this public repo. Every task starts from it, and finished work goes straight into it.
+- Old unsorted changes: kept privately by the owner, not in this repo.
 - Data: Sample aerial images are in `geonrw_samples/`.
 
 ## Decisions
