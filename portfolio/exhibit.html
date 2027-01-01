@@ -109,10 +109,11 @@
     gap: 20px;
     align-items: flex-start;
   }
-  figure { margin: 0; }
+  figure { margin: 0; min-width: 0; max-width: 100%; }
   canvas {
     width: 320px;
-    height: 213px;
+    max-width: 100%;
+    height: auto;
     image-rendering: pixelated;
     border-radius: 6px;
     border: 1px solid var(--border);
@@ -135,6 +136,8 @@
     color: var(--ink);
   }
   .table-wrap {
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
     margin-top: 12px;
   }
@@ -163,7 +166,7 @@
     border: 1px solid rgba(15, 23, 42, 0.15);
   }
   .controls {
-    min-width: 300px;
+    min-width: 0;
     flex: 1 1 330px;
   }
   .control {
@@ -208,6 +211,7 @@
     outline-offset: 2px;
   }
   .results {
+    min-width: 0;
     flex: 2 1 520px;
     display: flex;
     flex-wrap: wrap;
@@ -215,8 +219,10 @@
     align-items: flex-start;
   }
   .metrics {
-    min-width: 220px;
+    min-width: 0;
+    flex: 0 1 220px;
   }
+  .results .table-wrap { flex: 0 1 220px; }
   .big {
     font-size: 26px;
     font-weight: 700;
@@ -246,6 +252,8 @@
     padding: 4px 9px;
     font-size: 12px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .flow .sep {
     border: 0;
@@ -277,6 +285,13 @@
     font-size: 13px;
   }
   .lineage-box strong { display: block; color: var(--ink); margin-bottom: 3px; }
+  @media (max-width: 480px) {
+    main { padding: 20px 14px 36px; }
+    section { padding: 14px; }
+    .summary-grid, .lineage { grid-template-columns: minmax(0, 1fr); }
+    .control { grid-template-columns: 80px minmax(0, 1fr) 62px; }
+    .control > * { min-width: 0; }
+  }
   footer {
     margin-top: 18px;
     color: var(--muted);
@@ -370,7 +385,7 @@
           <p class="muted" style="margin:12px 0 2px">= synthetic-tile model output (not a field total)</p>
           <div class="big" id="output">&mdash;</div>
         </div>
-        <div class="table-wrap" style="margin-top:0; min-width:220px">
+        <div class="table-wrap" style="margin-top:0">
           <table id="mix"></table>
         </div>
         <figure>
