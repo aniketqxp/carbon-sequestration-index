@@ -97,3 +97,7 @@ desktop.ini
 .streamlit/
 TECHNICAL_DETAILS.md
 scripts/__pycache__/
+
+# This computer only
+.claude/settings.local.json
+node_modules/
