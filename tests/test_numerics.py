@@ -343,7 +343,7 @@ def test_estimate_and_mix_match_scalar_reference_across_chunks(return_co2, chunk
     from src.carbon.estimation import estimate_carbon, species_mix
     from src.carbon.species import create_species_data
 
-    # 5x5 grid with 17 active pixels (prime count > chunk_size=1..16),
+    # 5x5 grid with 18 active pixels (> chunk_size=1..16),
     # including clipping boundaries (low 0.01, ~0.3*max, mid, 1.0) and non-positive masked values.
     ndvi = np.array([
         [-0.2,  0.0,  0.01, 0.05, 0.12],
@@ -478,3 +478,53 @@ def test_estimate_and_mix_reject_out_of_range_and_bool_ndvi():
     bad_seq["Oak"]["seq_rate"] = float("nan")
     with pytest.raises(ValueError):
         estimate_carbon(mask, np.array([[0.5]]), 1.0, species_data=bad_seq)
+
+
+@pytest.mark.parametrize("mask_layout", ["c", "fortran", "transposed", "sliced"])
+@pytest.mark.parametrize("ndvi_layout", ["c", "fortran", "transposed", "sliced"])
+@pytest.mark.parametrize("chunk_size", [1, 7, 16384])
+def test_estimate_and_mix_parity_for_noncontiguous_layouts(mask_layout, ndvi_layout, chunk_size):
+    from src.carbon.estimation import estimate_carbon, species_mix
+    from src.carbon.species import create_species_data
+
+    def _to_layout(arr, layout):
+        if layout == "c":
+            return np.ascontiguousarray(arr)
+        if layout == "fortran":
+            return np.asfortranarray(arr)
+        if layout == "transposed":
+            return np.ascontiguousarray(arr.T).T
+        if layout == "sliced":
+            buf = np.zeros((arr.shape[0] * 2, arr.shape[1] * 2), dtype=arr.dtype)
+            buf[::2, ::2] = arr
+            return buf[::2, ::2]
+        raise ValueError(layout)
+
+    base_ndvi = np.array([
+        [-0.2,  0.0,  0.01, 0.05, 0.12],
+        [ 0.15, 0.21, 0.27, 0.30, 0.35],
+        [ 0.42, 0.50, 0.58, 0.63, 0.70],
+        [ 0.75, 0.80, 0.90, 0.95, 1.00],
+        [ 0.27, 0.50, 0.70, 0.90, -0.5],
+    ], dtype=np.float64)
+    base_mask = np.ones((5, 5), dtype=np.uint8)
+    base_mask[4, :4] = 0
+
+    mask = _to_layout(base_mask, mask_layout)
+    ndvi = _to_layout(base_ndvi, ndvi_layout)
+    species = create_species_data()
+
+    ref_total, ref_map, ref_mix = _scalar_reference(base_mask, base_ndvi, 0.25, species, True)
+    got_total, got_map = estimate_carbon(
+        mask, ndvi, 0.25, return_co2=True, species_data=species, chunk_size=chunk_size
+    )
+    got_mix = species_mix(mask, ndvi, species, chunk_size=chunk_size)
+
+    assert got_map.dtype == np.float32
+    assert got_map.flags.c_contiguous
+    assert np.count_nonzero(got_map) == 18
+    np.testing.assert_allclose(got_map, ref_map, rtol=1e-6, atol=1e-7)
+    assert got_total == pytest.approx(ref_total, rel=1e-12, abs=1e-12)
+    assert set(got_mix) == set(ref_mix)
+    for name in ref_mix:
+        assert got_mix[name] == pytest.approx(ref_mix[name], abs=1e-12)
