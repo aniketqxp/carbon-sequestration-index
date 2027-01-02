@@ -27,7 +27,7 @@ from src.carbon.estimation import (  # noqa: E402
     estimate_carbon,
     species_mix,
 )
-from src.carbon.species import create_species_data  # noqa: E402
+from src.carbon.species import create_species_data, validate_species_data  # noqa: E402
 from src.vegetation.ndvi import (  # noqa: E402
     calculate_ndvi_from_rgb,
     normalise_masked_ndvi,
@@ -73,18 +73,25 @@ def default_weights() -> dict[str, float]:
 
 def run_model(weights: dict[str, float], pixel_size_m: float) -> dict:
     """Run the src/ functions on the synthetic tile with these assumptions."""
-    if not (np.isfinite(pixel_size_m) and 0 < pixel_size_m <= 100):
+    if (
+        isinstance(pixel_size_m, (bool, np.bool_))
+        or not (np.isfinite(pixel_size_m) and 0 < pixel_size_m <= 100)
+    ):
         raise ValueError("Pixel size must be between 0 and 100 m.")
 
     species = create_species_data()
     if set(weights) != set(species):
         raise ValueError("A weight is required for each species, and no others.")
-    if not all(np.isfinite(w) and w >= 0 for w in weights.values()):
+    if not all(
+        not isinstance(w, (bool, np.bool_)) and np.isfinite(w) and w >= 0
+        for w in weights.values()
+    ):
         raise ValueError("Weights must be non-negative numbers.")
-    if sum(weights.values()) <= 0:
+    if not any(w > 0 for w in weights.values()):
         raise ValueError("At least one species weight must be positive.")
     for name, weight in weights.items():
         species[name]["default_coverage"] = weight / 100.0
+    validate_species_data(species)
 
     image, mask = synthetic_tile()
     raw = calculate_ndvi_from_rgb(image)

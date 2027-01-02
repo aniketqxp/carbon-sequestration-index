@@ -18,6 +18,10 @@ References:
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
+from numbers import Real
+
 import numpy as np
 import pandas as pd
 
@@ -125,6 +129,67 @@ def get_species_data_table() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _as_finite_real(value: object, label: str) -> float:
+    """Validate that value is a finite real scalar (excluding booleans)."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (Real, np.number)):
+        raise ValueError(f"{label} must be a finite real number.")
+    if isinstance(value, (complex, np.complexfloating)):
+        raise ValueError(f"{label} must be a finite real number.")
+    scalar = float(value)
+    if not math.isfinite(scalar):
+        raise ValueError(f"{label} must be a finite real number.")
+    return scalar
+
+
+def validate_species_data(species_data: Mapping) -> dict[str, tuple[float, float]]:
+    """
+    Validate species priors and NDVI ranges used for probability assignment.
+
+    Returns a mapping ``{species_name: (coverage, midpoint_ndvi)}``.
+    Raises ``ValueError`` if the mapping is empty, any prior weight is
+    negative or non-finite, any NDVI range is invalid, or all weights are zero.
+    """
+    if not isinstance(species_data, Mapping) or not species_data:
+        raise ValueError("species_data must be a non-empty mapping.")
+
+    validated: dict[str, tuple[float, float]] = {}
+    has_positive_weight = False
+    for name, data in species_data.items():
+        if not isinstance(data, Mapping):
+            raise ValueError(f"Species entry {name!r} must be a mapping.")
+        if "default_coverage" not in data or "ndvi_range" not in data:
+            raise ValueError(
+                f"Species entry {name!r} must define 'default_coverage' and 'ndvi_range'."
+            )
+
+        coverage = _as_finite_real(
+            data["default_coverage"], f"Coverage weight for {name!r}"
+        )
+        if coverage < 0.0:
+            raise ValueError(f"Coverage weight for {name!r} must be non-negative.")
+
+        ndvi_range = data["ndvi_range"]
+        if isinstance(ndvi_range, (str, bytes)) or not hasattr(ndvi_range, "__len__"):
+            raise ValueError(f"NDVI range for {name!r} must be a pair of numbers.")
+        if len(ndvi_range) != 2:
+            raise ValueError(f"NDVI range for {name!r} must have exactly two values.")
+        lo = _as_finite_real(ndvi_range[0], f"NDVI range minimum for {name!r}")
+        hi = _as_finite_real(ndvi_range[1], f"NDVI range maximum for {name!r}")
+        if not (-1.0 <= lo <= hi <= 1.0):
+            raise ValueError(
+                f"NDVI range for {name!r} must satisfy -1 <= min <= max <= 1."
+            )
+
+        if coverage > 0.0:
+            has_positive_weight = True
+        validated[name] = (coverage, 0.5 * (lo + hi))
+
+    if not has_positive_weight:
+        raise ValueError("At least one species coverage weight must be positive.")
+
+    return validated
+
+
 # ---------------------------------------------------------------------------
 # Species probability assignment
 # ---------------------------------------------------------------------------
@@ -139,6 +204,8 @@ def calculate_species_probabilities(ndvi: float, species_data: dict) -> dict[str
         P(s | v) ∝ coverage(s) · exp( -(v - μ_s)² / (2 σ²) )
 
     where μ_s is the midpoint of the species' NDVI range and σ = 0.15.
+    Evaluation is performed in log-space (log-sum-exp shift) so extreme valid
+    priors do not overflow or underflow to all-zero probabilities.
 
     Args:
         ndvi:         NDVI value for the pixel (float in [-1, 1]).
@@ -147,16 +214,25 @@ def calculate_species_probabilities(ndvi: float, species_data: dict) -> dict[str
     Returns:
         Normalised probability dict {species_name: probability}.
     """
+    ndvi_val = _as_finite_real(ndvi, "ndvi")
+    if not (-1.0 <= ndvi_val <= 1.0):
+        raise ValueError("ndvi must be in [-1, 1].")
+
+    validated = validate_species_data(species_data)
+
     sigma = 0.15
-    probs: dict[str, float] = {}
-    for name, data in species_data.items():
-        mu = np.mean(data["ndvi_range"])
-        probs[name] = data["default_coverage"] * np.exp(
-            -((ndvi - mu) ** 2) / (2 * sigma ** 2)
-        )
+    inv_two_sigma2 = 1.0 / (2.0 * sigma * sigma)
+    log_weights: dict[str, float] = {}
+    for name, (coverage, mu) in validated.items():
+        if coverage > 0.0:
+            diff = ndvi_val - mu
+            log_weights[name] = math.log(coverage) - (diff * diff) * inv_two_sigma2
 
-    total = sum(probs.values())
-    if total <= 0:
-        raise ValueError("At least one species coverage weight must be positive.")
+    max_log = max(log_weights.values())
+    shifted = {name: math.exp(lw - max_log) for name, lw in log_weights.items()}
+    total = math.fsum(shifted.values())
 
-    return {k: v / total for k, v in probs.items()}
+    return {
+        name: (shifted[name] / total if name in shifted else 0.0)
+        for name in validated
+    }

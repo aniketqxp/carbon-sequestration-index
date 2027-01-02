@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 from src.vegetation.ndvi import calculate_ndvi_from_rgb, normalise_masked_ndvi
 from src.vegetation.detection import get_red_contour_mask
 from src.carbon.estimation import estimate_carbon, species_mix
-from src.carbon.species import create_species_data
+from src.carbon.species import create_species_data, validate_species_data
 
 
 # ---------------------------------------------------------------------------
@@ -113,10 +113,16 @@ def process_image(
     # ------------------------------------------------------------------
     # 1. Load RGB image
     # ------------------------------------------------------------------
-    if not pixel_area_m2 or not np.isfinite(pixel_area_m2) or pixel_area_m2 <= 0:
+    if (
+        isinstance(pixel_area_m2, (bool, np.bool_))
+        or not pixel_area_m2
+        or not np.isfinite(pixel_area_m2)
+        or pixel_area_m2 <= 0
+    ):
         raise ValueError("pixel_area_m2 must be a positive number.")
     if species_data is None:
         species_data = create_species_data()
+    validate_species_data(species_data)
 
     image = load_jp2_as_rgb(jp2_path)
     height, width = image.shape[:2]
