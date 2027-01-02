@@ -295,3 +295,186 @@ def test_estimation_and_mix_handle_empty_masks_and_validate_inputs():
     zero_max_species["Oak"]["ndvi_range"] = (-0.5, 0.0)
     with pytest.raises(ValueError):
         estimate_carbon(one_mask, np.full((1, 1), 0.5), 1.0, species_data=zero_max_species)
+
+
+# ---------------------------------------------------------------------------
+# Vectorized / chunked estimator parity & chunk-boundary tests
+# ---------------------------------------------------------------------------
+
+def _scalar_reference(mask, ndvi, pixel_area_m2, species_data, return_co2=True):
+    """Independent per-pixel scalar reference matching the documented formula."""
+    from src.carbon.estimation import CO2_CONVERSION_FACTOR, URBAN_EFFICIENCY_FACTOR
+    from src.carbon.species import calculate_species_probabilities
+
+    cmap = np.zeros_like(mask, dtype=np.float32)
+    total = 0.0
+    mix = dict.fromkeys(species_data, 0.0)
+    counted = 0
+
+    for y in range(mask.shape[0]):
+        for x in range(mask.shape[1]):
+            if mask[y, x] <= 0:
+                continue
+            v = float(ndvi[y, x])
+            if v <= 0.0:
+                continue
+            probs = calculate_species_probabilities(v, species_data)
+            pixel_c = 0.0
+            for name, prob in probs.items():
+                data = species_data[name]
+                factor = min(max(v / data["ndvi_range"][1], 0.3), 1.0)
+                pixel_c += prob * data["biomass"] * factor * data["seq_rate"]
+                mix[name] += prob
+            pixel_c *= pixel_area_m2 * URBAN_EFFICIENCY_FACTOR
+            if return_co2:
+                pixel_c *= CO2_CONVERSION_FACTOR
+            cmap[y, x] = pixel_c
+            total += pixel_c
+            counted += 1
+
+    if counted == 0:
+        return 0.0, cmap, {}
+    return total, cmap, {k: v / counted for k, v in mix.items()}
+
+
+@pytest.mark.parametrize("return_co2", [True, False])
+@pytest.mark.parametrize("chunk_size", [1, 2, 3, 7, 16, 16384])
+def test_estimate_and_mix_match_scalar_reference_across_chunks(return_co2, chunk_size):
+    from src.carbon.estimation import estimate_carbon, species_mix
+    from src.carbon.species import create_species_data
+
+    # 5x5 grid with 17 active pixels (prime count > chunk_size=1..16),
+    # including clipping boundaries (low 0.01, ~0.3*max, mid, 1.0) and non-positive masked values.
+    ndvi = np.array([
+        [-0.2,  0.0,  0.01, 0.05, 0.12],
+        [ 0.15, 0.21, 0.27, 0.30, 0.35],
+        [ 0.42, 0.50, 0.58, 0.63, 0.70],
+        [ 0.75, 0.80, 0.90, 0.95, 1.00],
+        [ 0.27, 0.50, 0.70, 0.90, -0.5],
+    ], dtype=np.float64)
+    mask = np.ones((5, 5), dtype=np.uint8)
+    mask[0, 0] = 1   # masked negative -> ignored
+    mask[0, 1] = 1   # masked zero -> ignored
+    mask[4, 0] = 0   # unmasked positive -> ignored
+    mask[4, 1] = 0   # unmasked positive -> ignored
+    mask[4, 2] = 0
+    mask[4, 3] = 0
+    mask[4, 4] = 1   # masked negative -> ignored
+    # Remaining masked positive: 18 pixels.
+    assert int(((mask > 0) & (ndvi > 0)).sum()) == 18
+
+    species = create_species_data()
+    ref_total, ref_map, ref_mix = _scalar_reference(mask, ndvi, 0.25, species, return_co2)
+    got_total, got_map = estimate_carbon(
+        mask, ndvi, 0.25, return_co2=return_co2, species_data=species, chunk_size=chunk_size
+    )
+    got_mix = species_mix(mask, ndvi, species, chunk_size=chunk_size)
+
+    assert got_map.dtype == np.float32
+    np.testing.assert_allclose(got_map, ref_map, rtol=1e-6, atol=1e-7)
+    assert got_total == pytest.approx(ref_total, rel=1e-12, abs=1e-12)
+    assert set(got_mix) == set(ref_mix)
+    for name in ref_mix:
+        assert got_mix[name] == pytest.approx(ref_mix[name], abs=1e-12)
+
+
+@pytest.mark.parametrize("prior_mode", ["huge", "tiny", "disparate", "zero_subset"])
+def test_estimate_and_mix_match_scalar_reference_on_extreme_and_zero_priors(prior_mode):
+    from src.carbon.estimation import estimate_carbon, species_mix
+    from src.carbon.species import create_species_data
+
+    species = create_species_data()
+    if prior_mode == "huge":
+        for d in species.values():
+            d["default_coverage"] = 1e308
+    elif prior_mode == "tiny":
+        for d in species.values():
+            d["default_coverage"] = 1e-320
+    elif prior_mode == "disparate":
+        species["Oak"]["default_coverage"] = 1e300
+        for name, d in species.items():
+            if name != "Oak":
+                d["default_coverage"] = 1.0
+    elif prior_mode == "zero_subset":
+        species["Fescue"]["default_coverage"] = 0.0
+        species["Juniper"]["default_coverage"] = 0.0
+        species["Maple"]["default_coverage"] = 0.0
+
+    ndvi = np.array([[0.05, 0.25, 0.65], [0.85, 1.0, -0.3]], dtype=np.float64)
+    mask = np.ones((2, 3), dtype=np.uint8)
+
+    ref_total, ref_map, ref_mix = _scalar_reference(mask, ndvi, 1.0, species, True)
+    got_total, got_map = estimate_carbon(mask, ndvi, 1.0, species_data=species, chunk_size=2)
+    got_mix = species_mix(mask, ndvi, species, chunk_size=2)
+
+    assert got_map.dtype == np.float32
+    assert np.all(np.isfinite(got_map))
+    assert np.isfinite(got_total)
+    np.testing.assert_allclose(got_map, ref_map, rtol=1e-6, atol=1e-7)
+    assert got_total == pytest.approx(ref_total, rel=1e-12, abs=1e-12)
+    for name in ref_mix:
+        assert got_mix[name] == pytest.approx(ref_mix[name], abs=1e-12)
+        if species[name]["default_coverage"] == 0.0:
+            assert got_mix[name] == 0.0
+
+
+def test_estimate_and_mix_validate_species_once_per_call(monkeypatch):
+    import src.carbon.estimation as est
+    from src.carbon.species import create_species_data
+
+    calls = 0
+    real_validate = est.validate_species_data
+
+    def counting_validate(species_data):
+        nonlocal calls
+        calls += 1
+        return real_validate(species_data)
+
+    monkeypatch.setattr(est, "validate_species_data", counting_validate)
+
+    mask = np.ones((10, 10), dtype=np.uint8)
+    ndvi = np.linspace(0.05, 0.95, 100).reshape(10, 10)
+    species = create_species_data()
+
+    est.estimate_carbon(mask, ndvi, 1.0, species_data=species, chunk_size=16)
+    assert calls == 1
+
+    est.species_mix(mask, ndvi, species, chunk_size=16)
+    assert calls == 2
+
+
+@pytest.mark.parametrize("bad_chunk", [0, -5, True, 2.5, "16"])
+def test_estimate_and_mix_reject_invalid_chunk_size(bad_chunk):
+    from src.carbon.estimation import estimate_carbon, species_mix
+    from src.carbon.species import create_species_data
+
+    mask = np.ones((1, 1), dtype=np.uint8)
+    ndvi = np.array([[0.5]])
+    species = create_species_data()
+    with pytest.raises(ValueError):
+        estimate_carbon(mask, ndvi, 1.0, species_data=species, chunk_size=bad_chunk)
+    with pytest.raises(ValueError):
+        species_mix(mask, ndvi, species, chunk_size=bad_chunk)
+
+
+def test_estimate_and_mix_reject_out_of_range_and_bool_ndvi():
+    from src.carbon.estimation import estimate_carbon, species_mix
+    from src.carbon.species import create_species_data
+
+    mask = np.ones((1, 1), dtype=np.uint8)
+    species = create_species_data()
+    for bad_ndvi in (np.array([[1.2]]), np.array([[-1.2]]), np.array([[True]])):
+        with pytest.raises(ValueError):
+            estimate_carbon(mask, bad_ndvi, 1.0, species_data=species)
+        with pytest.raises(ValueError):
+            species_mix(mask, bad_ndvi, species)
+
+    bad_biomass = create_species_data()
+    bad_biomass["Oak"]["biomass"] = -1.0
+    with pytest.raises(ValueError):
+        estimate_carbon(mask, np.array([[0.5]]), 1.0, species_data=bad_biomass)
+
+    bad_seq = create_species_data()
+    bad_seq["Oak"]["seq_rate"] = float("nan")
+    with pytest.raises(ValueError):
+        estimate_carbon(mask, np.array([[0.5]]), 1.0, species_data=bad_seq)

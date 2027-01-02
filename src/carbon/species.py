@@ -194,6 +194,54 @@ def validate_species_data(species_data: Mapping) -> dict[str, tuple[float, float
 # Species probability assignment
 # ---------------------------------------------------------------------------
 
+PROBABILITY_SIGMA = 0.15
+
+
+def prepare_species_arrays(
+    validated: Mapping[str, tuple[float, float]],
+) -> tuple[list[str], np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Convert validated species parameters into contiguous NumPy arrays for
+    repeated log-space probability evaluation.
+
+    Returns ``(names, active_mask, active_log_coverage, active_mu)``.
+    Zero-weight species are excluded from ``active_log_coverage`` and
+    ``active_mu`` so callers never evaluate ``log(0)``.
+    """
+    names = list(validated)
+    coverages = np.fromiter(
+        (validated[name][0] for name in names), dtype=np.float64, count=len(names)
+    )
+    mus = np.fromiter(
+        (validated[name][1] for name in names), dtype=np.float64, count=len(names)
+    )
+    active_mask = coverages > 0.0
+    active_log_cov = np.log(coverages[active_mask])
+    active_mu = mus[active_mask]
+    return names, active_mask, active_log_cov, active_mu
+
+
+def compute_active_probabilities(
+    ndvi_values: np.ndarray,
+    active_log_cov: np.ndarray,
+    active_mu: np.ndarray,
+) -> np.ndarray:
+    """
+    Compute normalised probabilities for active (positive-prior) species over
+    a 1-D float64 array of validated NDVI values in ``[-1, 1]``.
+
+    Uses a per-row max-log shift so extreme valid priors neither overflow nor
+    underflow to all-zero weights. Returns shape ``(n_values, n_active)``.
+    """
+    inv_two_sigma2 = 1.0 / (2.0 * PROBABILITY_SIGMA * PROBABILITY_SIGMA)
+    diff = ndvi_values[:, None] - active_mu[None, :]
+    log_weights = active_log_cov[None, :] - (diff * diff) * inv_two_sigma2
+    max_log = np.max(log_weights, axis=1, keepdims=True)
+    shifted = np.exp(log_weights - max_log)
+    totals = np.sum(shifted, axis=1, keepdims=True)
+    return shifted / totals
+
+
 def calculate_species_probabilities(ndvi: float, species_data: dict) -> dict[str, float]:
     """
     Assign per-species probabilities for a single pixel using a Gaussian
@@ -220,7 +268,7 @@ def calculate_species_probabilities(ndvi: float, species_data: dict) -> dict[str
 
     validated = validate_species_data(species_data)
 
-    sigma = 0.15
+    sigma = PROBABILITY_SIGMA
     inv_two_sigma2 = 1.0 / (2.0 * sigma * sigma)
     log_weights: dict[str, float] = {}
     for name, (coverage, mu) in validated.items():
