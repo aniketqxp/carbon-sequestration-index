@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "task_ref": "#1165",
+  "commit": "06013cdd",
+  "script": "scripts/benchmark_carbon.py",
+  "command": "python scripts/benchmark_carbon.py --repeats 5",
+  "exit_code": 0,
+  "runtime_platform": {
+    "python": "3.10.11 (tags/v3.10.11:7d4cc5a, Apr  5 2023, 00:38:17) [MSC v.1929 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3"
+  },
+  "fixture": {
+    "description": "invented synthetic 256x256 mask/proxy fixture (not field data)",
+    "shape": [256, 256],
+    "total_pixels": 65536,
+    "active_pixels": 35604,
+    "seed": 20270102,
+    "mask_probability": 0.65,
+    "ndvi_distribution": "uniform(-0.2, 1.0)"
+  },
+  "benchmark_config": {
+    "chunk_size": 16384,
+    "repeats": 5,
+    "warmup_runs": 1,
+    "reference_kind": "recreated_scalar_reference_kernel",
+    "reference_note": "Recreated per-pixel scalar loop matching pre-#1146 src/carbon/estimation.py (commit 3828dea), not exact historical end-to-end application timing."
+  },
+  "parity": {
+    "estimate_carbon": {
+      "map_allclose": true,
+      "map_max_abs": 0.0,
+      "total_abs": 0.0,
+      "total_rel": 0.0,
+      "c_contiguous": true
+    },
+    "species_mix": {
+      "max_abs": 1.055e-15
+    }
+  },
+  "timings_ms": {
+    "estimate_carbon": {
+      "scalar_reference": {
+        "samples_ms": [9820.053, 10051.894, 9791.018, 10435.044, 9874.874],
+        "median_ms": 9874.874,
+        "min_ms": 9791.018,
+        "max_ms": 10435.044
+      },
+      "vectorized": {
+        "samples_ms": [61.019, 65.327, 65.499, 63.745, 61.414],
+        "median_ms": 63.745,
+        "min_ms": 61.019,
+        "max_ms": 65.499
+      },
+      "observed_ratio_scalar_over_vectorized": 154.9
+    },
+    "species_mix": {
+      "scalar_reference": {
+        "samples_ms": [6818.765, 7304.008, 7252.016, 6940.512, 7526.111],
+        "median_ms": 7252.016,
+        "min_ms": 6818.765,
+        "max_ms": 7526.111
+      },
+      "vectorized": {
+        "samples_ms": [44.876, 42.531, 45.208, 46.119, 45.995],
+        "median_ms": 45.208,
+        "min_ms": 42.531,
+        "max_ms": 46.119
+      },
+      "observed_ratio_scalar_over_vectorized": 160.4
+    }
+  },
+  "scope_note": "Observed local timings on the invented 256x256 fixture only. Not a universal speed claim, not historical end-to-end app timing, and not scientific validation of carbon sequestration."
+}

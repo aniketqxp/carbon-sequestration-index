@@ -285,12 +285,70 @@
     font-size: 13px;
   }
   .lineage-box strong { display: block; color: var(--ink); margin-bottom: 3px; }
+  .bench-bars {
+    display: grid;
+    gap: 12px;
+    margin: 12px 0 14px;
+  }
+  .bench-row {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: var(--bg);
+  }
+  .bench-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  .bench-head strong { color: var(--ink); }
+  .bar-line {
+    display: grid;
+    grid-template-columns: 140px minmax(80px, 1fr) 96px;
+    gap: 10px;
+    align-items: center;
+    margin: 5px 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar-track {
+    height: 10px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+  .bar-fill.scalar { background: #64748b; }
+  .bar-fill.vec { background: var(--pass); min-width: 4px; }
+  .bar-val { text-align: right; color: var(--ink); font-weight: 600; }
+  .bench-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin: 10px 0 12px;
+    font-size: 12px;
+  }
+  .bench-meta div {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: var(--bg);
+  }
+  .bench-meta strong { display: block; color: var(--ink); margin-bottom: 2px; }
+  .samples-cell { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
   @media (max-width: 480px) {
     main { padding: 20px 14px 36px; }
     section { padding: 14px; }
-    .summary-grid, .lineage { grid-template-columns: minmax(0, 1fr); }
+    .summary-grid, .lineage, .bench-meta { grid-template-columns: minmax(0, 1fr); }
     .control { grid-template-columns: 80px minmax(0, 1fr) 62px; }
     .control > * { min-width: 0; }
+    .bar-line { grid-template-columns: 110px minmax(50px, 1fr) 82px; }
   }
   footer {
     margin-top: 18px;
@@ -453,9 +511,132 @@
     </p>
   </section>
 
+  <section id="engineering">
+    <h2>5 · Computational engineering: bounded vectorization &amp; layout parity</h2>
+    <p class="muted" style="font-size:13px; color:var(--text); margin:0 0 10px">
+      Separate engineering follow-up recorded in <code>scripts/benchmark_results.json</code>
+      (canonical commit <code>06013cdd</code>, task <code>#1165</code>). The Python estimator
+      batches active pixels (<code>chunk_size=16384</code>) with log-sum-exp Gaussian weights and
+      explicit C-order output (<code>np.zeros(mask_arr.shape, dtype=np.float32)</code>,
+      <code>ravel(order="C")</code>) so Fortran-contiguous, transposed, and sliced masks/NDVI arrays
+      write directly into the returned buffer rather than a copy.
+    </p>
+    <div class="caveat" style="margin-top:8px">
+      <strong>Software engineering result — not scientific validation.</strong>
+      Timings compare the vectorized kernel against a <em>recreated scalar reference kernel</em>
+      (matching pre-<code>#1146</code> <code>src/carbon/estimation.py</code> at <code>3828dea</code>),
+      not exact historical end-to-end application timing. Measurements come from one invented
+      256&times;256 fixture on one local runtime and are not a universal speed claim or evidence of
+      field-measured carbon sequestration. The project remains a limited-data RGB proxy prototype.
+    </div>
+
+    <div class="bench-meta">
+      <div>
+        <strong>Synthetic fixture</strong>
+        256&times;256 (65,536 px), <strong>35,604</strong> active, <code>seed=20270102</code>,
+        <code>mask_p=0.65</code>, <code>ndvi~U(-0.2, 1.0)</code>
+      </div>
+      <div>
+        <strong>Runtime &amp; platform</strong>
+        Python <code>3.10.11</code>, <code>Windows-10-10.0.26300-SP0</code>,
+        NumPy <code>2.2.6</code>, pandas <code>2.3.3</code>
+      </div>
+      <div>
+        <strong>Protocol</strong>
+        <code>chunk_size=16384</code>, <strong>5</strong> timed repeats after <strong>1</strong> warmup
+        (<code>scripts/benchmark_carbon.py --repeats 5</code>)
+      </div>
+      <div>
+        <strong>Numerical parity</strong>
+        <code>estimate_carbon</code>: <code>map_max_abs=0.0</code>, <code>total_abs=0.0</code>,
+        <code>c_contiguous=true</code> &middot; <code>species_mix</code>: <code>max_abs=1.055e-15</code>
+      </div>
+    </div>
+
+    <div class="bench-bars" aria-label="Observed median runtime comparison on invented 256 by 256 fixture">
+      <div class="bench-row">
+        <div class="bench-head">
+          <strong><code>estimate_carbon()</code></strong>
+          <span class="muted">Observed ratio (scalar / vectorized): <strong>154.9&times;</strong></span>
+        </div>
+        <div class="bar-line">
+          <span>Recreated scalar ref.</span>
+          <div class="bar-track"><div class="bar-fill scalar" style="width:100%"></div></div>
+          <span class="bar-val">9874.874 ms</span>
+        </div>
+        <div class="bar-line">
+          <span>Vectorized (chunked)</span>
+          <div class="bar-track"><div class="bar-fill vec" style="width:0.65%"></div></div>
+          <span class="bar-val">63.745 ms</span>
+        </div>
+      </div>
+      <div class="bench-row">
+        <div class="bench-head">
+          <strong><code>species_mix()</code></strong>
+          <span class="muted">Observed ratio (scalar / vectorized): <strong>160.4&times;</strong></span>
+        </div>
+        <div class="bar-line">
+          <span>Recreated scalar ref.</span>
+          <div class="bar-track"><div class="bar-fill scalar" style="width:100%"></div></div>
+          <span class="bar-val">7252.016 ms</span>
+        </div>
+        <div class="bar-line">
+          <span>Vectorized (chunked)</span>
+          <div class="bar-track"><div class="bar-fill vec" style="width:0.62%"></div></div>
+          <span class="bar-val">45.208 ms</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Kernel</th>
+            <th>Median (ms)</th>
+            <th>Min / Max (ms)</th>
+            <th>5 raw samples (ms)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>estimate_carbon</code> &middot; recreated scalar ref.</td>
+            <td>9874.874</td>
+            <td>9791.018 / 10435.044</td>
+            <td class="samples-cell">[9820.053, 10051.894, 9791.018, 10435.044, 9874.874]</td>
+          </tr>
+          <tr>
+            <td><code>estimate_carbon</code> &middot; vectorized</td>
+            <td>63.745</td>
+            <td>61.019 / 65.499</td>
+            <td class="samples-cell">[61.019, 65.327, 65.499, 63.745, 61.414]</td>
+          </tr>
+          <tr>
+            <td><code>species_mix</code> &middot; recreated scalar ref.</td>
+            <td>7252.016</td>
+            <td>6818.765 / 7526.111</td>
+            <td class="samples-cell">[6818.765, 7304.008, 7252.016, 6940.512, 7526.111]</td>
+          </tr>
+          <tr>
+            <td><code>species_mix</code> &middot; vectorized</td>
+            <td>45.208</td>
+            <td>42.531 / 46.119</td>
+            <td class="samples-cell">[44.876, 42.531, 45.208, 46.119, 45.995]</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted" style="margin-top:8px">
+      Canonical machine-readable record: <code>scripts/benchmark_results.json</code>.
+      The interactive 48&times;32 browser port above (<code>model.js</code>) remains unchanged and
+      separate from this Python kernel benchmark.
+    </p>
+  </section>
+
   <footer>
-    Built from <code>carbon-demo/</code> and <code>src/</code> at local commit <code>e9e79a7</code>.
-    All numbers describe the synthetic 48&times;32 tile only.
+    Built from <code>carbon-demo/</code> and <code>src/</code> at local commit <code>e9e79a7</code>;
+    computational engineering record from <code>scripts/benchmark_results.json</code> (commit <code>06013cdd</code>, <code>#1165</code>).
+    All numbers describe synthetic fixtures only.
   </footer>
 </main>
 
