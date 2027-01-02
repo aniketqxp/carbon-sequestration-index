@@ -17,7 +17,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.carbon.species import create_species_data, calculate_species_probabilities
+from src.carbon.species import (
+    calculate_species_probabilities,
+    create_species_data,
+    validate_species_data,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -62,10 +66,33 @@ def estimate_carbon(
     """
     if species_data is None:
         species_data = create_species_data()
+    validate_species_data(species_data)
+
+    if isinstance(pixel_area_m2, (bool, np.bool_)) or not np.isfinite(pixel_area_m2) or pixel_area_m2 <= 0:
+        raise ValueError("pixel_area_m2 must be a positive finite number.")
+
+    vegetation_mask = np.asarray(vegetation_mask)
+    ndvi = np.asarray(ndvi)
+    if vegetation_mask.shape != ndvi.shape:
+        raise ValueError("vegetation_mask and ndvi must have the same shape.")
+
+    for name, data in species_data.items():
+        max_ndvi = float(data["ndvi_range"][1])
+        if max_ndvi <= 0.0:
+            raise ValueError(f"NDVI range maximum for {name!r} must be positive.")
+        if not np.isfinite(data["biomass"]) or data["biomass"] < 0:
+            raise ValueError(f"Biomass for {name!r} must be non-negative and finite.")
+        if not np.isfinite(data["seq_rate"]) or data["seq_rate"] < 0:
+            raise ValueError(f"Sequestration rate for {name!r} must be non-negative and finite.")
+
     total_carbon = 0.0
     carbon_map = np.zeros_like(vegetation_mask, dtype=np.float32)
 
-    veg_pixels = np.where(vegetation_mask > 0)
+    veg_mask = vegetation_mask > 0
+    if not np.all(np.isfinite(ndvi[veg_mask])):
+        raise ValueError("Masked ndvi values must be finite.")
+
+    veg_pixels = np.where(veg_mask)
 
     for y, x in zip(*veg_pixels):
         pixel_ndvi = ndvi[y, x]
@@ -106,8 +133,19 @@ def species_mix(
     Mean species weight over the pixels that estimate_carbon() counts
     (inside the mask with a positive proxy). Empty dict if there are none.
     """
+    validate_species_data(species_data)
+
+    vegetation_mask = np.asarray(vegetation_mask)
+    ndvi = np.asarray(ndvi)
+    if vegetation_mask.shape != ndvi.shape:
+        raise ValueError("vegetation_mask and ndvi must have the same shape.")
+
+    veg_mask = vegetation_mask > 0
+    if not np.all(np.isfinite(ndvi[veg_mask])):
+        raise ValueError("Masked ndvi values must be finite.")
+
     values, counts = np.unique(
-        ndvi[(vegetation_mask > 0) & (ndvi > 0)], return_counts=True
+        ndvi[veg_mask & (ndvi > 0)], return_counts=True
     )
     if values.size == 0:
         return {}

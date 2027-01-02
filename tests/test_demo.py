@@ -34,7 +34,7 @@ def test_raw_proxy_and_display_are_separate():
     assert out["vegetated_area_m2"] == 768
 
 
-@pytest.mark.parametrize("pixel_size", [0, -1, float("nan"), float("inf"), 101])
+@pytest.mark.parametrize("pixel_size", [0, -1, float("nan"), float("inf"), 101, True])
 def test_bad_pixel_size_is_rejected(pixel_size):
     with pytest.raises(ValueError):
         demo.run_model(demo.default_weights(), pixel_size)
@@ -42,9 +42,24 @@ def test_bad_pixel_size_is_rejected(pixel_size):
 
 def test_bad_weights_are_rejected():
     zero = dict.fromkeys(demo.default_weights(), 0.0)
-    for weights in (zero, {**zero, "Oak": -1.0}, {**demo.default_weights(), "Fir": 1.0}):
+    for weights in (
+        zero,
+        {**zero, "Oak": -1.0},
+        {**zero, "Oak": True},
+        {**zero, "Oak": float("nan")},
+        {**zero, "Oak": float("inf")},
+        {**demo.default_weights(), "Fir": 1.0},
+    ):
         with pytest.raises(ValueError):
             demo.run_model(weights, 1.0)
+
+
+def test_extreme_valid_weights_stay_finite():
+    huge = dict.fromkeys(demo.default_weights(), 1e308)
+    out = demo.run_model(huge, 1.0)
+    assert np.isfinite(out["output_kgco2_yr"])
+    assert np.isfinite(out["rate_kgco2_m2_yr"])
+    assert sum(out["mix"].values()) == pytest.approx(1.0)
 
 
 def test_app_passes_controls_to_pipeline(monkeypatch):
