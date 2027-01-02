@@ -134,7 +134,7 @@ def estimate_carbon(
         biomasses[i] = biomass
         seq_rates[i] = seq_rate
 
-    carbon_map = np.zeros_like(mask_arr, dtype=np.float32)
+    carbon_map = np.zeros(mask_arr.shape, dtype=np.float32)
     active_mask_2d = veg_mask & (ndvi_arr > 0)
     flat_indices = np.flatnonzero(active_mask_2d)
     if flat_indices.size == 0:
@@ -147,8 +147,8 @@ def estimate_carbon(
 
     area_eff = pixel_area * URBAN_EFFICIENCY_FACTOR
 
-    ndvi_flat = ndvi_arr.ravel()
-    carbon_flat = carbon_map.ravel()
+    ndvi_flat = ndvi_arr.ravel(order="C")
+    carbon_flat = carbon_map.ravel(order="C")
     total_carbon = 0.0
 
     for start in range(0, flat_indices.size, batch_size):
