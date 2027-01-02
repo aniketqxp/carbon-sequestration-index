@@ -3,20 +3,20 @@
 
   # Carbon Sequestration Estimator
   
-  **Exploring urban carbon sinks from high-resolution RGB aerial imagery**
+  **A hackathon experiment in turning limited RGB aerial imagery into a useful vegetation proxy**
 
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
   [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/downloads/)
   [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://streamlit.io/)
 
-  *A modelling prototype: RGB imagery in, illustrative carbon estimates out.*
+  *[Live interactive exhibit (synthetic demo)](https://carbon-sequestration.aniketshinde.dev)*
 </div>
 
 ---
 
 ## Project Overview
 
-Urban green spaces are often unquantified assets in the fight against climate change. The **Carbon Sequestration Estimator** detects vegetation in high-resolution aerial imagery and shows how assumed species parameters shape a modelled uptake pattern. It reports vegetated area, the raw RGB proxy and a species mix; it does not report carbon totals or an index.
+This hackathon project tests how far limited **RGB-only** aerial/satellite imagery (with no Near-Infrared band) can go as a practical vegetation proxy. The **Carbon Sequestration Estimator** detects candidate canopy pixels, computes a raw RGB pseudo-NDVI proxy, and shows how assumed species parameters shape an illustrative uptake pattern. It reports vegetated area, the raw RGB proxy, and a species mix; it does not report carbon totals or an index.
 
 > **Scope of the numbers.** The vegetation signal is an RGB pseudo-NDVI proxy, not measured NDVI. Species, biomass and sequestration parameters are synthetic, literature-informed assumptions. Nothing has been field-validated, and the outputs are not verified carbon accounting or carbon credits.
 
@@ -76,6 +76,8 @@ A Gaussian assignment weights six synthetic species by their assumed coverage. P
 
 ## Offline Demo (synthetic data)
 
+A browser-only static version of this synthetic demo is available at [carbon-sequestration.aniketshinde.dev](https://carbon-sequestration.aniketshinde.dev) (source in `carbon-static/` and `portfolio/`). To run the Python-backed local version instead:
+
 ```bash
 python carbon-demo/server.py   # then open http://127.0.0.1:8765
 ```
@@ -83,6 +85,7 @@ python carbon-demo/server.py   # then open http://127.0.0.1:8765
 Needs only NumPy and pandas. It runs the same `src/` functions on a hand-made 48×32 colour tile, with live species and pixel-size controls. Its numbers describe that synthetic tile, not any real place.
 
 ![Offline synthetic demo](carbon-demo/preview.png)
+*Capture of the Python-backed synthetic demo (`carbon-demo/preview.png`), not a screenshot of the static browser port.*
 
 ---
 
@@ -139,6 +142,8 @@ Find sample data in the `geonrw_samples/` directory to try the pipeline immediat
 *   `app.py`: Main Streamlit presentation layer.
 *   `src/`: Core scientific packages (Carbon modules, Vegetation detection, Geospatial utilities).
 *   `carbon-demo/`: Offline synthetic demo.
+*   `carbon-static/`: Standalone static browser port of the synthetic demo.
+*   `portfolio/`: Static portfolio landing page and exhibit root.
 *   `scripts/`: Batch processing and hardware debugging tools.
 *   `tests/`: `test_numerics.py` and `test_demo.py` hold the synthetic checks (`python -m pytest tests/test_numerics.py tests/test_demo.py`); the other files are manual integration scripts.
 *   `assets/`: Project branding and UI visuals.
